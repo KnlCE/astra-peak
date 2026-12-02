@@ -9,7 +9,7 @@ namespace AstraPeak
     /// climbing companion:
     /// <list type="bullet">
     /// <item>she accompanies YOUR scout (<c>Character.localCharacter</c>), never another player's;</item>
-    /// <item>she is twice her own size (PEAK's world is built bigger: she looked small);</item>
+    /// <item>she is about as tall as your scout (sized to it, not a fixed scale);</item>
     /// <item>she walks the mountain on its terrain, waits at the foot of a wall while you climb, and
     /// LEAPS up to you once you stand on top, instead of appearing out of nowhere
     /// (<see cref="MountainBrain"/>);</item>
@@ -28,9 +28,11 @@ namespace AstraPeak
         {
             var astra = AstraSdk.Register(MyPluginInfo.PLUGIN_GUID, "PEAK")
                 .DeclareParam("climbing", ParamType.Bool);
-            // Twice her own size: PEAK's world is built bigger than metres (the owner's call after
-            // the first runs, 2026-10-06). The player's own Astra.Scale in the config still wins.
-            astra.Defaults.Scale = 2f;
+            // About as tall as your scout, measured (PeakPlayer reports its standing height). A fixed
+            // Scale = 2 (2026-10-06, "PEAK's world is built bigger") made her twice the scout's
+            // height (the owner, 2026-12-02). The player's own Astra.Scale in the config still wins;
+            // until the scout has stood for a second she is her own size.
+            astra.Defaults.MatchPlayerHeight = 0.95f;
             // PEAK's walkable world: its terrain, its map pieces and props; never the scouts or ropes.
             astra.Defaults.GroundLayers = "Terrain,Map,Default";
             // A mountain is tall: she leaps after you rather than appear, so let her be far first.

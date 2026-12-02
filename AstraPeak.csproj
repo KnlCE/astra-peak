@@ -22,8 +22,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- The SDK this builds against: CaptureWhile is new in 0.8.0 (DeclareParam in 0.7.0). Built
          against it, AstraSdk.Dependency makes BepInEx refuse to load this plugin beside an older
-         foundation. The bundled foundation is 0.8.1 (release.yml FOUNDATION_ASSET_URL): 0.8.0 blacks
-         out Unity 6000.3 URP games such as PEAK. -->
+         foundation. The bundled foundation is 0.10.0 (release.yml FOUNDATION_ASSET_URL): 0.8.0 blacks
+         out Unity 6000.3 URP games such as PEAK, and 0.10.0 is the lively follow. -->
     <AstraSdkVersion Condition="'$(AstraSdkVersion)' == ''">[0.8.0,1)</AstraSdkVersion>
   </PropertyGroup>
   <!-- This machine only (git ignores it): the Astra SDK's LOCAL feed, for building against an

@@ -4,7 +4,7 @@ id = "astra.peak"
 kind = "game-integration"
 version = "0.3.2"
 name = "Astra for PEAK"
-requires = [{ id = "astra.unity-foundation", range = ">=0.8.1, <1" }]
+requires = [{ id = "astra.unity-foundation", range = ">=0.10.0, <1" }]
 
 [target]
 game = { steam_appid = 3527290, product = "PEAK" }
