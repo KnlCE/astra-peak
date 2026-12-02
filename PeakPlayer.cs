@@ -12,8 +12,10 @@ namespace AstraPeak
     /// </summary>
     static class PeakPlayer
     {
-        /// <summary>The top of a scout's head above its head bone, as a fraction of the head height.</summary>
-        const float HeadTop = 0.1f;
+        /// <summary>A standing scout's visible height (its big head, its hat) over the height of its
+        /// <c>Head</c> point above the ground. Set by eye (the owner, 2026-12-02): at 1.1 the scout
+        /// measured 1.46 units and she, sized to 0.95 of that, looked 1.5 times shorter than it.</summary>
+        const float HeadToTop = 1.55f;
 
         static readonly GameType CharacterType = GameType.Find("Character");
         static readonly GameType CharacterDataType = GameType.Find("CharacterData");
@@ -34,6 +36,12 @@ namespace AstraPeak
         static readonly Member<bool> IsVineClimbing = CharacterDataType.Member<bool>("isVineClimbing");
 
         static object LocalCharacter => CharacterType.Static<object>("localCharacter");
+
+        // The tallest your scout has stood (head above the ground, standing): a scout lying down
+        // (knocked out, fallen) is "grounded" and not crouching, and read 0.3 units tall, so she
+        // shrank to a fifth; a standing scout also reads 1.8–2.0 from frame to frame (2026-12-02).
+        static object tallestOf;
+        static float tallest;
 
         /// <summary>Your scout, or null in the airport menu, while loading, or when you are dead (she
         /// then stays where she is).</summary>
@@ -56,6 +64,13 @@ namespace AstraPeak
             // the rig's root, which is not the feet).
             float standing = head.y - groundPos.y;
             bool climbing = Climbing;
+            bool upright = grounded && !IsCrouching.Get(d) && !climbing && standing > 0.2f;
+            if (!ReferenceEquals(c, tallestOf))
+            {
+                tallestOf = c;
+                tallest = 0;
+            }
+            if (upright) tallest = Mathf.Max(tallest, standing);
             return new PlayerInfo
             {
                 Feet = feet,
@@ -63,8 +78,9 @@ namespace AstraPeak
                 Root = root.gameObject,
                 Grounded = grounded && !climbing,
                 // PEAK's head height is the head of the pose of the moment (lower in a crouch,
-                // different in a jump): it is the scout's height only while it STANDS.
-                Height = grounded && !IsCrouching.Get(d) && !climbing && standing > 0.2f ? standing * (1 + HeadTop) : 0,
+                // different in a jump, at the ground lying down): the scout's height is the tallest
+                // it has stood, reported only while it stands about that tall.
+                Height = upright && standing > tallest * 0.75f ? tallest * HeadToTop : 0,
             };
         }
 
