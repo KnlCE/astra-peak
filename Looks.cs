@@ -49,7 +49,95 @@ namespace AstraPeak
                 if (ground != null) SetActive(look.transform, ground.name, false);
                 if (carried != null) SetActive(look.transform, carried.name, true);
             }
+            // An item carries the points a scout's hands hold it by (Hand_R, Hand_L), each with a glove
+            // on it that PEAK only shows while placing them: not hers to draw.
+            HideUnder(look.transform, false);
+            // Its particles (a puff of smoke where an item appears) would play on her: off too.
+            foreach (var r in look.GetComponentsInChildren<ParticleSystemRenderer>(true)) r.enabled = false;
+            bases[look] = look.transform.localScale;
             return look;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<GameObject, Vector3> bases =
+            new System.Collections.Generic.Dictionary<GameObject, Vector3>();
+
+        /// <summary>A look let go of: its scale is forgotten.</summary>
+        public static void Forget(GameObject look)
+        {
+            if (look != null) bases.Remove(look);
+        }
+
+        /// <summary>The look's own scale as copied (what HandScale/BackScale multiply).</summary>
+        public static Vector3 BaseScale(GameObject look)
+        {
+            if (look != null && bases.TryGetValue(look, out var s)) return s;
+            return look != null ? look.transform.localScale : Vector3.one;
+        }
+
+        /// <summary>The point a look is held by, in its root's frame WITH the root's scale (so a grip
+        /// places it as <c>grip - turn * anchor</c>): the item's <c>Hand_R</c> (else <c>Hand_L</c>), or,
+        /// with <paramref name="middle"/> or no hand point, the middle of what is drawn of it.</summary>
+        public static Vector3 Anchor(GameObject look, bool middle)
+        {
+            var root = look.transform;
+            Vector3 world;
+            var hand = middle ? null : (Find(root, "Hand_R") ?? Find(root, "Hand_L"));
+            if (hand != null) world = hand.position;
+            else
+            {
+                bool any = false;
+                var b = new Bounds();
+                foreach (var r in look.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (!r.enabled) continue;
+                    if (!any) { b = r.bounds; any = true; }
+                    else b.Encapsulate(r.bounds);
+                }
+                if (!any) return Vector3.zero;
+                world = b.center;
+            }
+            return Vector3.Scale(root.InverseTransformPoint(world), root.localScale);
+        }
+
+        /// <summary>What of a look is drawn, by path (for the log: which parts she shows).</summary>
+        public static string Drawn(GameObject look)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var r in look.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled) continue;
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(Path(r.transform, look.transform));
+                if (sb.Length > 600) { sb.Append(" …"); break; }
+            }
+            return sb.Length == 0 ? "nothing" : sb.ToString();
+        }
+
+        static string Path(Transform t, Transform root)
+        {
+            var p = t.name;
+            for (var x = t.parent; x != null && x != root; x = x.parent) p = x.name + "/" + p;
+            return p;
+        }
+
+        static Transform Find(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var f = Find(root.GetChild(i), name);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        /// <summary>Switches off every renderer under a hand point (Hand_R, Hand_L, Hand_…).</summary>
+        static void HideUnder(Transform t, bool underHand)
+        {
+            underHand = underHand || t.name.StartsWith("Hand_");
+            if (underHand)
+                foreach (var r in t.GetComponents<Renderer>()) r.enabled = false;
+            for (int i = 0; i < t.childCount; i++) HideUnder(t.GetChild(i), underHand);
         }
 
         /// <summary>Only the look: no script of the game (its network object among them), no joint, no

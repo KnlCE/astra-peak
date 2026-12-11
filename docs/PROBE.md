@@ -55,15 +55,25 @@ through catalogue PR #41; in the index since serial 1796980903), and this probe 
 foundation 0.10.0 (astra-bepinex release `astra-gi.zip`, sha256 `c7ea81f8…`) into the profile beside the
 probe build.
 
+**2026-12-11, 17:54–18:01, self-check without Nikita (steps 1–4).** The catalogue's astra.peak 0.3.3 on
+foundation 0.10.0, the probe build swapped in, a debug Astra with the engine from main (11.12). Her model
+appears: in the airport the foundation says "her: on screen … drawn 628 times". F6 and F7 put a copy of
+the item in her hand and the backpack on her back, but showed two faults, fixed and seen fixed in the same
+run: an item's copy carried an orange glove (each PEAK item has `Hand_R`/`Hand_L`, the points a scout holds
+it by, with a glove mesh on them), and the grip did not know where the item is held. Now the gloves and the
+item's particles are hidden, and the grip places the item's own `Hand_R` (a backpack: its middle) at the
+`[Looks]` point. Her animation set does not declare `climbing` / `climb_speed` yet (the foundation warns,
+and keeps them).
+
 The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in the profile's
 `BepInEx/config/astra.peak.cfg`. In a **solo** run on the mountain:
 
 | # | Do | Look for | Result |
 |---|---|---|---|
-| 1 | F10 once | `astra.peak.items.tsv` written; "missing names" empty | |
-| 2 | stand on the beach | `[probe] alone=True` and its four facts | |
-| 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip: `[Looks] HandGrip/HandTurn`, read live) | |
-| 4 | F7 | a backpack on her back (`[Looks] BackGrip/BackTurn`, read live) | |
+| 1 | F10 once | `astra.peak.items.tsv` written; "missing names" empty | **yes** (12-11): 194 items, none missing |
+| 2 | stand on the beach | `[probe] alone=True` and its four facts | **yes** in the airport of a local game: `alone=True (offline=True inRoom=True master=True players=1)` |
+| 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip: `[Looks] HandGrip/HandTurn`, read live) | **yes** after the glove fix: the passport held by its edge at her hip |
+| 4 | F7 | a backpack on her back (`[Looks] BackGrip/BackTurn`, read live) | **yes** after the anchor fix: on her back, bedroll down; `Backpack/Mesh_Worn` drawn |
 | 5 | half-eaten food in your hands, F8, then F9 | gone from your hands and pockets, then back in your hands with the same bites | |
 | 6 | a backpack with things in it on your back, empty hands, F8, F9 | your back empty and lighter (weight), then the backpack back with the same things | |
 | 7 | climb a wall, a rope, a vine | `[probe] wall pos=… normal=…` every 0.3 m; `rope …`/`vine … at` | |

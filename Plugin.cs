@@ -33,7 +33,7 @@ namespace AstraPeak
                 .DeclareParam("climb_speed", ParamType.Float);
             // What she visibly holds and wears; it names her bones (rightHand, chest) here, as the hello says
             // them when the game connects.
-            looks = new HerLooks(astra, Config);
+            looks = new HerLooks(astra, Config, Logger);
             // About as tall as your scout, measured (PeakPlayer reports its standing height). A fixed
             // Scale = 2 (2026-10-06, "PEAK's world is built bigger") made her twice the scout's
             // height (the owner, 2026-12-02). The player's own Astra.Scale in the config still wins;
