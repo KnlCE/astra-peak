@@ -1,0 +1,64 @@
+# The measurement before her items and her climbing
+
+What PEAK does, read from its code, and what a run showed, before Astra is given her backpack, her
+items, her help and her climbing. Each line says whether it is **code** (read in the game's own
+code, PEAK 1.x, `Assembly-CSharp` as installed on 2026-12-11, names checked by `members.tsv`) or
+**run** (seen in a game). Nothing here comes from a guess.
+
+## What PEAK's code says
+
+**Alone (code).** Photon PUN: a run is offline (`PhotonNetwork.OfflineMode`) or a room; the room's
+host is `PhotonNetwork.IsMasterClient`, its players `PhotonNetwork.PlayerList`. Only the host may
+change a player's pockets: `Player.AddItem` returns false on anyone else, and `Player.EmptySlot`
+then asks the host by RPC. In a run you are alone in, you are the host.
+
+**An item leaving your pockets (code).** PEAK's own path, used when you eat
+(`Item.Consume`): `Player.EmptySlot(slot, true)` (the host sends the new inventory to the others),
+then `CharacterItems.EquipSlot(slot)` of the now empty slot. `EquipSlotRpc(slot, -1)` then destroys
+the item that was in your hands (`PhotonNetwork.Destroy`). An item that cannot be pocketed is
+dropped by `EquipSlot` first. With the slot already empty, `DropItemRpc` finds no prefab and spawns
+nothing, so nothing is doubled.
+
+**An item arriving (code).** PEAK's pickup path (`Item.RequestPickup` → `OnPickupAccepted`):
+- `Player.AddItem(id, data, out slot)` fills the first free pocket, or your back for a backpack (when
+  your back is free). It keeps the item's `ItemInstanceData`, so bites left, a rope's length and a
+  backpack's contents travel with it.
+- Then `EquipSlot(slot)` if you are not climbing. `GameUtils.InstantiateAndGrab` exists too, but
+  keeps no data: not used.
+
+**An item on the ground (code).** `Item.ALL_ITEMS`, `itemState` 0 = Ground. Picking it up is
+`AddItem` plus `PhotonNetwork.Destroy` of the item (host only).
+
+**A friend's helping hand (code).**
+- When a scout reaches out (`CharacterGrabbing.Reach`), a climbing scout below them is pulled up. The
+  game calls `DragTowards(hand, 70)` and `LimitFalling()` on the helped scout's own machine.
+- PEAK also has a helping hand that is not a player, `Peak.EnviroHelpingHand`. It calls
+  `CharacterGrabbing.EnviroGrab(grabPoint, 70)` on a local scout that
+  `CharacterGrabbing.TargetCanBeHelped(scout, point - 1.1 m up)` (climbing, below the point).
+- Her help can be that same call, with her right hand as the grab point. It uses the game's own
+  mechanic, not stamina handed out from nowhere.
+
+**Climbing (code).** `CharacterData.climbPos` / `climbNormal` (the wall point your hands are on and
+its normal), `isRopeClimbing` + `heldRope` + `ropePercent` (`Rope.climbingAPI.GetPosition(percent)`),
+`isVineClimbing` + `heldVine` + `vinePercent` (`JungleVine.GetPosition(percent)`).
+
+**Your state (code).** `CharacterData.currentStamina` (0–1), `Character.GetMaxStamina() = 1 −
+CharacterAfflictions.statusSum`, `currentStatuses[STATUSTYPE]`: Injury, Hunger, Cold, Poison, Crab,
+Curse, Drowsy, Weight, Hot, Thorns, Spores, Web, Arrow, Petrify, FlyTrap.
+
+## The run (to do)
+
+The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in the profile's
+`BepInEx/config/astra.peak.cfg`. In a **solo** run on the mountain:
+
+| # | Do | Look for | Result |
+|---|---|---|---|
+| 1 | F10 once | `astra.peak.items.tsv` written; "missing names" empty | |
+| 2 | stand on the beach | `[probe] alone=True` and its four facts | |
+| 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip tuned in the cfg) | |
+| 4 | F7 | a backpack on her back (grip tuned in the cfg) | |
+| 5 | half-eaten food in your hands, F8, then F9 | gone from your hands and pockets, then back in your hands with the same bites | |
+| 6 | a backpack with things in it on your back, empty hands, F8, F9 | your back empty and lighter (weight), then the backpack back with the same things | |
+| 7 | climb a wall, a rope, a vine | `[probe] wall pos=… normal=…` every 0.3 m; `rope …`/`vine … at` | |
+| 8 | climb below her hand, hold F11 | pulled up toward her hand; no fall | |
+| 9 | (co-op, if a friend is on) F8 | `not alone`: nothing taken | |

@@ -20,11 +20,12 @@
     <Version>0.3.3</Version>
     <SteamAppId>3527290</SteamAppId>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- The SDK this builds against: CaptureWhile is new in 0.8.0 (DeclareParam in 0.7.0). Built
-         against it, AstraSdk.Dependency makes BepInEx refuse to load this plugin beside an older
-         foundation. The bundled foundation is 0.10.0 (release.yml FOUNDATION_ASSET_URL): 0.8.0 blacks
+    <!-- The SDK this builds against: Link (Astra's AI), UseBones/TryBone and HoldItem (her bones, an
+         item in her hand or on her back) are new in 0.9.0, the lively follow in 0.10.0, CaptureWhile in
+         0.8.0. Built against it, AstraSdk.Dependency makes BepInEx refuse to load this plugin beside an
+         older foundation. The bundled foundation is 0.10.0 (release.yml FOUNDATION_ASSET_URL): 0.8.0 blacks
          out Unity 6000.3 URP games such as PEAK, and 0.10.0 is the lively follow. -->
-    <AstraSdkVersion Condition="'$(AstraSdkVersion)' == ''">[0.8.0,1)</AstraSdkVersion>
+    <AstraSdkVersion Condition="'$(AstraSdkVersion)' == ''">[0.10.0,1)</AstraSdkVersion>
   </PropertyGroup>
   <!-- This machine only (git ignores it): the Astra SDK's LOCAL feed, for building against an
        unreleased foundation/SDK before it reaches NuGet. Never a game folder — this project no

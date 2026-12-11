@@ -26,8 +26,13 @@ namespace AstraPeak
     {
         void Awake()
         {
+            Peak.LoadAssemblies();
+            Peak.Log = Logger.LogWarning;
             var astra = AstraSdk.Register(MyPluginInfo.PLUGIN_GUID, "PEAK")
                 .DeclareParam("climbing", ParamType.Bool);
+            // Her bones beside every picture, for what she holds and wears: named here, as the hello says
+            // them when the game connects.
+            astra.UseBones("rightHand", "chest");
             // About as tall as your scout, measured (PeakPlayer reports its standing height). A fixed
             // Scale = 2 (2026-10-06, "PEAK's world is built bigger") made her twice the scout's
             // height (the owner, 2026-12-02). The player's own Astra.Scale in the config still wins;
@@ -45,7 +50,16 @@ namespace AstraPeak
             // capture switched on for PEAK in Astra. The scouts are a Generic rig, so the bones are
             // named; AimJoint turns the upper body with where the player looks, so it is held still.
             astra.CaptureWhile("climbing", "climb", () => PeakPlayer.Animator, PeakPlayer.Bones, still: PeakPlayer.Still);
+            // The measurement before her items and her climbing (docs/PROBE.md): off unless switched on. It
+            // runs in this plugin's own Update, so it reads the run even while she is not drawn.
+            probe = new Probe(astra, Config, Logger);
             Logger.LogInfo("Astra will climb PEAK with you");
         }
+
+        Probe probe;
+
+        void Update() => probe?.Frame();
+
+        void FixedUpdate() => probe?.FixedFrame();
     }
 }

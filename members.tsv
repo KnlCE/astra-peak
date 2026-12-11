@@ -1,0 +1,59 @@
+# Every name this plugin reads in PEAK through Astra.Sdk.GameType, checked against an installed game:
+#   dotnet run --project ../astra-bepinex/tools/check-game-members -- check "<PEAK>/PEAK_Data/Managed" members.tsv
+# Methods with parameters (Player.AddItem, Player.EmptySlot, CharacterItems.EquipSlot, ItemDatabase.TryGetItem,
+# PhotonNetwork.Destroy, Optionable<byte>.Some) are looked up by Peak.Method; a missing one is in the probe's
+# F10 line ("missing names").
+# Type                 Member                         Kind      ExpectedType
+Character              -                              type      -
+Character              localCharacter                 static    object
+Character              data                           instance  object
+Character              refs                           instance  object
+Character              Head                           instance  Vector3
+CharacterRefs          animator                       instance  Animator
+CharacterRefs          items                          instance  object
+CharacterRefs          afflictions                    instance  object
+CharacterData          dead                           instance  Boolean
+CharacterData          targetHeadHeight               instance  Single
+CharacterData          isGrounded                     instance  Boolean
+CharacterData          groundPos                      instance  Vector3
+CharacterData          lookDirection_Flat             instance  Vector3
+CharacterData          isCrouching                    instance  Boolean
+CharacterData          isClimbing                     instance  Boolean
+CharacterData          isRopeClimbing                 instance  Boolean
+CharacterData          isVineClimbing                 instance  Boolean
+CharacterData          isClimbingAnything             instance  Boolean
+CharacterData          climbPos                       instance  Vector3
+CharacterData          climbNormal                    instance  Vector3
+CharacterData          ropePercent                    instance  Single
+CharacterData          vinePercent                    instance  Single
+CharacterData          heldRope                       instance  object
+CharacterData          heldVine                       instance  object
+CharacterData          currentStamina                 instance  Single
+CharacterData          currentItem                    instance  object
+CharacterItems         currentSelectedSlot            instance  object
+CharacterAfflictions   currentStatuses                instance  Single[]
+Player                 -                              type      -
+Player                 localPlayer                    static    object
+ItemSlot               prefab                         instance  object
+ItemSlot               data                           instance  object
+ItemSlot               itemSlotID                     instance  Byte
+ItemInstanceData       -                              type      -
+Item                   ALL_ITEMS                      static    object
+Item                   itemID                         instance  UInt16
+Item                   data                           instance  object
+Item                   UIData                         instance  object
+Item                   itemState                      instance  object
+Item                   isSecretlyOtherItemPrefab      instance  object
+ItemUIData             itemName                       instance  String
+ItemDatabase           -                              type      -
+Backpack               groundMesh                     instance  GameObject
+Backpack               heldMesh                       instance  GameObject
+GameUtils              AIRPORT_SCENE_NAME             static    String
+PhotonNetwork          OfflineMode                    static    Boolean
+PhotonNetwork          InRoom                         static    Boolean
+PhotonNetwork          IsMasterClient                 static    Boolean
+PhotonNetwork          PlayerList                     static    object
+Optionable`1           -                              type      -
+Character              Center                         instance  Vector3
+CharacterRefs          grabbing                       instance  object
+CharacterGrabbing      -                              type      -
