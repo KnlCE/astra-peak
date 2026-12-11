@@ -49,6 +49,7 @@ fade   = 0.15
 name   = "pk_climb_up"
 file   = "clips/ual_climb_up.glb"
 source = "ClimbUp_1m"
+speed  = 0.45                     # 0.67 s → 1.5 s: MountainBrain.MantleTime lifts her over the edge in step with it
 fade   = 0.1
 
 # ── States: each plays once, then back to her own; walking off cuts a hand-over or a pick-up short ──
@@ -74,7 +75,7 @@ when = ["speed > 0.4"]
 to   = "@default"
 cut  = true
 
-# Over the edge she is moving (a short arc), so her speed never cuts this one short.
+# Over the edge she is moving (lifted, then onto the top), so her speed never cuts this one short.
 [states.pk_climb_up]
 clip = "pk_climb_up"
 loop = false

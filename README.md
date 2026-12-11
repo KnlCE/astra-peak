@@ -8,7 +8,7 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
 - she is **about as tall as your scout** (sized to it; `Astra.Scale` in the config overrides it);
 - she **walks the mountain** on its terrain and **climbs after you along your own climb**: where your
   hands were on the rock, a couple of metres below you, facing it, and over the top where you got off
-  (a short arc and a climb over the edge). Where there is no climb of yours to follow she waits at the
+  (lifted at the edge while she climbs over it, onto ground she can stand on). Where there is no climb of yours to follow she waits at the
   foot of the wall and **leaps up to you** in a real arc once you stand on top;
 - she tells her animation set the raw facts `climbing` and `climb_speed`. An animation pack decides
   what that looks like, so no code change is needed when one ships a climbing animation;
