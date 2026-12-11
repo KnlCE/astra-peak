@@ -64,6 +64,7 @@ namespace AstraPeak
             // Nothing runs unless Astra started PEAK with Link on for it.
             link = new PeakLink(astra, orders, bag, work, looks, () => brain.Climbing, Logger);
             probe = new Probe(astra, looks, Config, Logger);
+            brain.Diagnose = () => probe.On;
             Logger.LogInfo("Astra will climb PEAK with you");
         }
 

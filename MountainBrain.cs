@@ -158,7 +158,41 @@ namespace AstraPeak
                 return;
             }
             f.Default.Step(f);
+            AirDiag(f);
         }
+
+        /// <summary>The measurement only (<see cref="Probe.On"/>).</summary>
+        public System.Func<bool> Diagnose;
+        int airFrames;
+        float airNext;
+
+        /// <summary>
+        /// The measurement only: while the foundation's follower has her in the air, what its own ground ray sees under
+        /// her (Follower.Ground: from her feet + 0.45 m down 1.05 m, the integration's ground layers) and the same ray
+        /// from 1.5 m up. For the "in the air 3 s" teleport after a stroll on a rock top (2026-12-12), which the
+        /// foundation's rule decides: the ray starts inside the rock, or meets a face steeper than it stands on, or
+        /// she is still rising. Every frame for the first ten, then four a second, at most 40 lines a fall.
+        /// </summary>
+        void AirDiag(FrameContext f)
+        {
+            if (Diagnose == null || !Diagnose()) return;
+            var her = f.Her;
+            if (!her.Airborne)
+            {
+                airFrames = 0;
+                return;
+            }
+            airFrames++;
+            if (airFrames > 40 || (airFrames > 10 && Time.time < airNext)) return;
+            airNext = Time.time + 0.25f;
+            var p = her.Position;
+            note?.Invoke($"[air] frame {airFrames}: her feet {p.ToString("F2")}; from +0.45 m: {Ray(f, p, 0.45f, 1.05f)}; from +1.5 m: {Ray(f, p, 1.5f, 2.1f)}");
+        }
+
+        static string Ray(FrameContext f, Vector3 at, float up, float reach) =>
+            f.Raycast(at + Vector3.up * up, Vector3.down, reach, out var h)
+                ? $"'{h.collider.name}' in '{(h.collider.transform.parent != null ? h.collider.transform.parent.name : "-")}' (layer {LayerMask.LayerToName(h.collider.gameObject.layer)}) y {h.point.y:F2} normal.y {h.normal.y:F2} {h.distance:F2} m down"
+                : "nothing";
 
         void Leap(Her her, Vector3 target)
         {

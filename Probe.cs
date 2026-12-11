@@ -87,6 +87,9 @@ namespace AstraPeak
             aroundKey = config.Bind("Probe", "AroundKey", new KeyboardShortcut(KeyCode.F4), "Every collider around her (name, kind, trigger, layer, size) into the log: what she is stuck in.");
         }
 
+        /// <summary>The measurement is on ([Probe] Enabled).</summary>
+        public bool On => enabled.Value;
+
         public void Frame()
         {
             ReloadWhenEdited();

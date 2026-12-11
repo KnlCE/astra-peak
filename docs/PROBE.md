@@ -80,6 +80,7 @@ The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in t
 | 8 | climb below her hand, hold F11 | pulled up toward her hand; no fall | **yes**: PEAK's `EnviroGrab` pulls the scout. Unlimited it was a cheat (Nikita: «уж лучше не работает никак, чем так»): now only her hand above you within 2.5 m, for 1 s, then 20 s rest. Nikita: «пусть будет, посмотрим» |
 | 9 | (co-op, if a friend is on) F5 | `not alone`: nothing taken | not run (no friend on) |
 | 10 | she stands stuck (a bush, a rock), F4 | `[probe] around her`: each collider by her, nearest first: name, parent, kind, `TRIGGER`, layer, size | not run yet |
+| 11 | she hangs in the air on a rock top (the follower's 3 s fall teleport), no key | `[air] frame N`: her feet, and what the follower's ground ray (from +0.45 m, 1.05 m down) and the same ray from +1.5 m meet: collider, parent, layer, `y`, `normal.y`; the first ten frames, then four a second, at most 40 lines a fall | not run yet |
 
 **2026-12-11, 22:30–00:50 (Moscow), with Nikita, on his screen.** What else the run showed:
 - **F8 is the foundation's own show/hide key** (`[General] Toggle`). The probe's take key was F8 too:
