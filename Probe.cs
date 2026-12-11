@@ -62,7 +62,7 @@ namespace AstraPeak
         readonly ManualLogSource log;
         readonly ConfigEntry<bool> enabled;
         readonly ConfigFile config;
-        readonly ConfigEntry<KeyboardShortcut> handKey, backKey, takeKey, giveKey, dumpKey, helpKey;
+        readonly ConfigEntry<KeyboardShortcut> handKey, backKey, takeKey, giveKey, dumpKey, helpKey, aroundKey;
         readonly List<KeyValuePair<ushort, object>> bag = new List<KeyValuePair<ushort, object>>();
         readonly HerLooks looks;
         float nextLine, nextReload;
@@ -84,6 +84,7 @@ namespace AstraPeak
             giveKey = config.Bind("Probe", "GiveKey", new KeyboardShortcut(KeyCode.F9), "Alone only: the probe bag's last item back into your hands.");
             dumpKey = config.Bind("Probe", "DumpKey", new KeyboardShortcut(KeyCode.F10), "PEAK's item list into BepInEx/config/astra.peak.items.tsv.");
             helpKey = config.Bind("Probe", "HelpKey", new KeyboardShortcut(KeyCode.F11), "Alone only, held while you climb: PEAK's helping hand (EnviroGrab) pulls you to her right hand.");
+            aroundKey = config.Bind("Probe", "AroundKey", new KeyboardShortcut(KeyCode.F4), "Every collider around her (name, kind, trigger, layer, size) into the log: what she is stuck in.");
         }
 
         public void Frame()
@@ -96,12 +97,57 @@ namespace AstraPeak
             if (takeKey.Value.IsDown()) Take();
             if (giveKey.Value.IsDown()) Give();
             if (dumpKey.Value.IsDown()) Dump();
+            if (aroundKey.Value.IsDown()) Around();
             LogClimb();
             if (Time.unscaledTime >= nextLine)
             {
                 nextLine = Time.unscaledTime + 2f;
                 log.LogInfo("[probe] " + Line());
             }
+        }
+
+        /// <summary>
+        /// Every collider within <see cref="AroundRadius"/> of her body (a capsule from her chest down to about her
+        /// feet), triggers included, nearest first: its object (and parent), its kind, whether it is a trigger, its
+        /// layer and its size. For a stand that sees her stuck: which of them is in her way, and whether the scout
+        /// would walk through it (a trigger, or a layer not in GroundLayers).
+        /// </summary>
+        void Around()
+        {
+            if (!astra.TryBone("chest", out var chest, out _))
+            {
+                log.LogInfo("[probe] around her: no picture of her (her chest is not known)");
+                return;
+            }
+            var feet = chest + Vector3.down * AroundDown;
+            var found = Physics.OverlapCapsule(feet, chest, AroundRadius, ~0, QueryTriggerInteraction.Collide);
+            var sb = new StringBuilder();
+            sb.Append(string.Format(CultureInfo.InvariantCulture, "[probe] around her at ({0:F1}, {1:F1}, {2:F1}): {3} collider(s)", feet.x, feet.y, feet.z, found.Length));
+            Array.Sort(found, (a, b) => Gap(a, feet, chest).CompareTo(Gap(b, feet, chest)));
+            for (int i = 0; i < found.Length && i < AroundMost; i++)
+            {
+                var c = found[i];
+                var parent = c.transform.parent;
+                var size = c.bounds.size;
+                sb.Append(string.Format(CultureInfo.InvariantCulture, "\n  {0:F2} m  '{1}'{2}  {3}{4}  layer {5}  size {6:F1}x{7:F1}x{8:F1}{9}",
+                    Gap(c, feet, chest), c.name, parent != null ? " in '" + parent.name + "'" : "", c.GetType().Name,
+                    c.isTrigger ? " TRIGGER" : "", LayerMask.LayerToName(c.gameObject.layer), size.x, size.y, size.z,
+                    c.attachedRigidbody != null ? "  rigidbody" : ""));
+            }
+            log.LogInfo(sb.ToString());
+        }
+
+        const float AroundRadius = 0.8f, AroundDown = 1.1f;
+        const int AroundMost = 16;
+
+        /// <summary>How far a collider's nearest point lies from the segment feet–chest.</summary>
+        static float Gap(Collider c, Vector3 feet, Vector3 chest)
+        {
+            var mid = (feet + chest) * 0.5f;
+            var near = c.ClosestPointOnBounds(mid);
+            var axis = chest - feet;
+            float s = Mathf.Clamp01(Vector3.Dot(near - feet, axis) / Mathf.Max(axis.sqrMagnitude, 1e-4f));
+            return (near - (feet + axis * s)).magnitude;
         }
 
         /// <summary>
