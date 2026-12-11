@@ -58,6 +58,10 @@ namespace AstraPeak
         const float MantleLift = 0.55f;
         bool mantling;
         float mantleTime;
+        // Over the edge, her feet go where your hands went (off the rock by the gap), from where she hangs to where your
+        // hands last held: the way you got over is clear of the rock, a straight lift is not under a lip.
+        readonly System.Collections.Generic.List<Vector3> lift = new System.Collections.Generic.List<Vector3>();
+        float liftLength;
 
         // How far she is pushed off the rock now beyond the trail's own gap (OffRock), eased back when less is needed.
         float pushed;
@@ -88,6 +92,7 @@ namespace AstraPeak
         public void Step(FrameContext f)
         {
             var her = f.Her;
+            ClimbSpeed = 0;
             if (mantling)
             {
                 Mantle(f);
@@ -108,7 +113,6 @@ namespace AstraPeak
             orders.HerPosition = her.Position;
             var player = f.Player.Value;
             if (player.Height > 0) herHeight = player.Height * 0.95f; // she is sized to 0.95 of your scout
-            ClimbSpeed = 0;
             // Sent for an item: she goes for it before anything but a climb she is already on.
             if (on == null && work.Active)
             {
@@ -258,8 +262,8 @@ namespace AstraPeak
                 // steeper than that the follower takes her for falling and teleports her after 3 s (2026-12-12).
                 var exit = on.Exit;
                 var into = -Normal(on, at);
+                var trail = on;
                 on = null;
-                her.Up = null;
                 if (exit.HasValue && Landing(f, exit.Value, into, out var land))
                 {
                     var over = land - her.Position;
@@ -272,13 +276,14 @@ namespace AstraPeak
                     }
                     Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (pushed off the rock at most {pushedMost:0.00} m)");
                     f.Cues.Trigger("climb_up");
-                    from = her.Position;
+                    Lift(her, trail);
                     to = land;
                     mantleTime = 0;
                     mantling = true;
                 }
                 else
                 {
+                    her.Up = null;
                     Note(exit.HasValue ? $"at the top: no ground she can stand on within {MantleSpot} m of where you got off, she comes to you" : "at the top: you did not get off over it, she comes to you");
                     Off(f, player);
                 }
@@ -304,32 +309,69 @@ namespace AstraPeak
         /// that may be and still be climbed over (further, she leaps).</summary>
         const float MantleSpot = 0.8f, MantleReach = 2.5f;
 
-        /// <summary>A frame over the edge: first lifted at the rock, then onto the top, upright, never in the air.</summary>
+        /// <summary>The way up over the edge: from where she hangs now along your hands' last reach of the trail to where
+        /// your hands last held, off the rock by the gap (and as far out as she is pushed now).</summary>
+        void Lift(Her her, ClimbTrail.Trail t)
+        {
+            lift.Clear();
+            lift.Add(her.Position);
+            float reach = herHeight * handHeight.Value;
+            const int Steps = 6;
+            for (int i = 1; i <= Steps; i++)
+            {
+                float along = t.Length - reach + reach * i / Steps;
+                if (along <= 0) continue;
+                var n = Normal(t, along);
+                var flat = new Vector3(n.x, 0, n.z);
+                var p = Hands(t, along) + n * wallGap.Value + (flat.sqrMagnitude > 1e-4f ? flat.normalized * pushed : Vector3.zero);
+                lift.Add(p);
+            }
+            liftLength = 0;
+            for (int i = 1; i < lift.Count; i++) liftLength += Vector3.Distance(lift[i - 1], lift[i]);
+            from = lift[lift.Count - 1];
+        }
+
+        Vector3 AlongLift(float k)
+        {
+            if (lift.Count < 2 || liftLength < 1e-4f) return lift.Count > 0 ? lift[lift.Count - 1] : from;
+            float want = k * liftLength;
+            for (int i = 1; i < lift.Count; i++)
+            {
+                float d = Vector3.Distance(lift[i - 1], lift[i]);
+                if (want <= d) return Vector3.Lerp(lift[i - 1], lift[i], d > 1e-4f ? want / d : 1);
+                want -= d;
+            }
+            return lift[lift.Count - 1];
+        }
+
+        /// <summary>A frame over the edge: first up the way your hands went, then onto the top (up first when the top is
+        /// higher, over first when it is lower), straightening up, never in the air.</summary>
         void Mantle(FrameContext f)
         {
             var her = f.Her;
             mantleTime += f.DeltaTime;
             float t = Mathf.Clamp01(mantleTime / MantleTime);
-            float top = Mathf.Max(from.y, to.y);
             Vector3 p;
             if (t < MantleLift)
-            {
-                float k = Mathf.SmoothStep(0, 1, t / MantleLift);
-                p = new Vector3(from.x, Mathf.Lerp(from.y, top, k), from.z);
-            }
+                p = AlongLift(Mathf.SmoothStep(0, 1, t / MantleLift));
             else
             {
                 float k = Mathf.SmoothStep(0, 1, (t - MantleLift) / (1 - MantleLift));
                 var flat = Vector3.Lerp(new Vector3(from.x, 0, from.z), new Vector3(to.x, 0, to.z), k);
-                p = new Vector3(flat.x, Mathf.Lerp(top, to.y, k), flat.z);
+                float ky = to.y >= from.y ? Mathf.Min(1, k * 2) : k * k;
+                p = new Vector3(flat.x, Mathf.Lerp(from.y, to.y, ky), flat.z);
             }
             her.Position = p;
             her.Airborne = false;
-            her.Up = null;
+            her.Up = Vector3.Slerp(her.Up ?? Vector3.up, Vector3.up, Mathf.Clamp01(f.DeltaTime * 6));
             var ahead = to - from;
             ahead.y = 0;
             if (ahead.sqrMagnitude > 1e-4f) Face(her, ahead, f.DeltaTime * 4);
-            if (t >= 1) mantling = false;
+            if (t >= 1)
+            {
+                mantling = false;
+                her.Up = null;
+            }
         }
 
         /// <summary>
@@ -364,7 +406,7 @@ namespace AstraPeak
             return feet + n * pushed;
         }
 
-        static readonly float[] BodyHeights = { 0.25f, 0.5f, 0.8f };
+        static readonly float[] BodyHeights = { 0.25f, 0.5f, 0.8f, 0.95f }; // knees, hips, chest, head
         /// <summary>How far her body reaches toward the rock from her middle, metres; how far out the rays start.</summary>
         const float BodyDepth = 0.2f, RockProbe = 1.5f;
         /// <summary>Rock further out of her middle than this is something else, not the face she is on, metres.</summary>
