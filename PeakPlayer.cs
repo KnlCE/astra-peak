@@ -35,7 +35,114 @@ namespace AstraPeak
         static readonly Member<bool> IsRopeClimbing = CharacterDataType.Member<bool>("isRopeClimbing");
         static readonly Member<bool> IsVineClimbing = CharacterDataType.Member<bool>("isVineClimbing");
 
-        static object LocalCharacter => CharacterType.Static<object>("localCharacter");
+        static readonly GameType AfflictionsType = GameType.Find("CharacterAfflictions");
+        static readonly GameType MapHandlerType = GameType.Find("MapHandler");
+        static readonly Member<object> AfflictionsMember = CharacterRefsType.Member<object>("afflictions");
+        static readonly Member<float[]> Statuses = AfflictionsType.Member<float[]>("currentStatuses");
+        static readonly Member<float> CurrentStamina = CharacterDataType.Member<float>("currentStamina");
+        static readonly Member<float> ExtraStamina = CharacterDataType.Member<float>("extraStamina");
+        static readonly Member<bool> PassedOut = CharacterDataType.Member<bool>("passedOut");
+        static readonly Member<Vector3> CenterMember = CharacterType.Member<Vector3>("Center");
+        static readonly Member<Vector3> ClimbPosMember = CharacterDataType.Member<Vector3>("climbPos");
+        static readonly Member<Vector3> ClimbNormalMember = CharacterDataType.Member<Vector3>("climbNormal");
+        static readonly Member<Component> HeldRopeMember = CharacterDataType.Member<Component>("heldRope");
+        static readonly Member<float> RopePercentMember = CharacterDataType.Member<float>("ropePercent");
+        static readonly Member<Component> HeldVineMember = CharacterDataType.Member<Component>("heldVine");
+        static readonly Member<float> VinePercentMember = CharacterDataType.Member<float>("vinePercent");
+
+        /// <summary>PEAK's afflictions, in its own order (<c>CharacterAfflictions.STATUSTYPE</c>).</summary>
+        public enum Status { Injury, Hunger, Cold, Poison, Crab, Curse, Drowsy, Weight, Hot, Thorns, Spores, Web, Arrow, Petrify, FlyTrap }
+
+        /// <summary>Your scout (PEAK's <c>Character.localCharacter</c>), or null.</summary>
+        public static object LocalCharacter => CharacterType.Static<object>("localCharacter");
+
+        static object Data => DataMember.Get(LocalCharacter);
+
+        /// <summary>You are dead (a ghost), or there is no scout.</summary>
+        public static bool IsDead
+        {
+            get
+            {
+                var d = Data;
+                return d == null || Dead.Get(d);
+            }
+        }
+
+        /// <summary>You are passed out (a friend could carry you).</summary>
+        public static bool IsPassedOut => PassedOut.Get(Data);
+
+        /// <summary>Your stamina, 0–1 of the whole bar (extra stamina above it counts too).</summary>
+        public static float Stamina
+        {
+            get
+            {
+                var d = Data;
+                return d == null ? 0 : CurrentStamina.Get(d) + ExtraStamina.Get(d);
+            }
+        }
+
+        /// <summary>How much of the bar your afflictions leave you, 0–1 (PEAK's <c>GetMaxStamina</c>:
+        /// 1 − the sum of them).</summary>
+        public static float MaxStamina
+        {
+            get
+            {
+                var s = Statuses.Get(AfflictionsMember.Get(RefsMember.Get(LocalCharacter)));
+                if (s == null) return 1;
+                float sum = 0;
+                foreach (var v in s) sum += v;
+                return Mathf.Max(1 - sum, 0);
+            }
+        }
+
+        /// <summary>How much of the bar one affliction takes, 0–1.</summary>
+        public static float Affliction(Status which)
+        {
+            var s = Statuses.Get(AfflictionsMember.Get(RefsMember.Get(LocalCharacter)));
+            int i = (int)which;
+            return s != null && i < s.Length ? s[i] : 0;
+        }
+
+        /// <summary>Your scout's body centre (its torso).</summary>
+        public static Vector3 Center => CenterMember.Get(LocalCharacter);
+
+        /// <summary>On a wall: where your hands are on it, and which way it faces.</summary>
+        public static bool OnWall(out Vector3 position, out Vector3 normal)
+        {
+            var d = Data;
+            position = ClimbPosMember.Get(d);
+            normal = ClimbNormalMember.Get(d);
+            return d != null && IsClimbing.Get(d);
+        }
+
+        /// <summary>On a rope: the rope (PEAK's <c>Rope</c>) and how far up it you are, 0–1.</summary>
+        public static Component OnRope(out float percent)
+        {
+            var d = Data;
+            percent = RopePercentMember.Get(d);
+            return d != null && IsRopeClimbing.Get(d) ? HeldRopeMember.Get(d) : null;
+        }
+
+        /// <summary>On a vine: the vine (PEAK's <c>JungleVine</c>) and how far along it you are, 0–1.</summary>
+        public static Component OnVine(out float percent)
+        {
+            var d = Data;
+            percent = VinePercentMember.Get(d);
+            return d != null && IsVineClimbing.Get(d) ? HeldVineMember.Get(d) : null;
+        }
+
+        /// <summary>The part of the mountain the run is in: PEAK's <c>Segment</c> (0 Beach, 1 Tropics,
+        /// 2 Alpine, 3 Caldera, 4 TheKiln, 5 Peak, 6 Void), or -1 outside a run.</summary>
+        public static int Segment
+        {
+            get
+            {
+                if (!MapHandlerType.Static<bool>("Exists")) return -1;
+                var s = MapHandlerType.Static<object>("CurrentSegmentNumber");
+                try { return s == null ? -1 : System.Convert.ToInt32(s); }
+                catch { return -1; }
+            }
+        }
 
         // The tallest your scout has stood (head above the ground, standing): a scout lying down
         // (knocked out, fallen) is "grounded" and not crouching, and read 0.3 units tall, so she

@@ -17,7 +17,7 @@ namespace AstraPeak
     /// writes what PEAK says about the run every two seconds (alone or not, your pockets, your climb), and
     /// its keys try the pieces her items are made of:
     /// <list type="bullet">
-    /// <item>F6 — the look of the item in your hands (else your first pocket's) in her right hand;</item>
+    /// <item>F6 — the look of the item in your hands (else your first pocket's) in her right hand (<see cref="HerLooks"/>, grips in <c>[Looks]</c>);</item>
     /// <item>F7 — the look of your backpack (else PEAK's plain one) on her back;</item>
     /// <item>F8 — (alone only) the item in your hands (with empty hands, your backpack) goes into the probe's
     /// bag, as PEAK takes eaten food;</item>
@@ -62,18 +62,18 @@ namespace AstraPeak
         readonly ConfigEntry<bool> enabled;
         readonly ConfigFile config;
         readonly ConfigEntry<KeyboardShortcut> handKey, backKey, takeKey, giveKey, dumpKey, helpKey;
-        readonly ConfigEntry<string> handGrip, handTurn, backGrip, backTurn;
         readonly List<KeyValuePair<ushort, object>> bag = new List<KeyValuePair<ushort, object>>();
-        HeldItem hand, back;
+        readonly HerLooks looks;
         float nextLine, nextReload;
         DateTime configWritten;
         Vector3 lastClimb;
         GameObject grabPoint;
         bool helping;
 
-        public Probe(GameIntegration astra, ConfigFile config, ManualLogSource log)
+        public Probe(GameIntegration astra, HerLooks looks, ConfigFile config, ManualLogSource log)
         {
             this.astra = astra;
+            this.looks = looks;
             this.log = log;
             this.config = config;
             enabled = config.Bind("Probe", "Enabled", false, "The measurement (docs/PROBE.md): logs the run and enables the probe's keys. Off for play.");
@@ -83,10 +83,6 @@ namespace AstraPeak
             giveKey = config.Bind("Probe", "GiveKey", new KeyboardShortcut(KeyCode.F9), "Alone only: the probe bag's last item back into your hands.");
             dumpKey = config.Bind("Probe", "DumpKey", new KeyboardShortcut(KeyCode.F10), "PEAK's item list into BepInEx/config/astra.peak.items.tsv.");
             helpKey = config.Bind("Probe", "HelpKey", new KeyboardShortcut(KeyCode.F11), "Alone only, held while you climb: PEAK's helping hand (EnviroGrab) pulls you to her right hand.");
-            handGrip = config.Bind("Probe", "HandGrip", "0,0,0", "The hand look's place in her right hand bone's frame (metres x,y,z; +X her left, +Y up, +Z her facing).");
-            handTurn = config.Bind("Probe", "HandTurn", "0,0,0", "The hand look's turn in that frame (degrees x,y,z).");
-            backGrip = config.Bind("Probe", "BackGrip", "0,0,-0.18", "The backpack look's place in her chest bone's frame (metres x,y,z; -Z is behind her).");
-            backTurn = config.Bind("Probe", "BackTurn", "0,0,0", "The backpack look's turn in that frame (degrees x,y,z).");
         }
 
         public void Frame()
@@ -94,16 +90,6 @@ namespace AstraPeak
             ReloadWhenEdited();
             if (!enabled.Value) return;
             helping = helpKey.Value.IsPressed();
-            if (hand != null)
-            {
-                hand.GripPosition = Vector(handGrip.Value, hand.GripPosition);
-                hand.GripRotation = Quaternion.Euler(Vector(handTurn.Value, hand.GripRotation.eulerAngles));
-            }
-            if (back != null)
-            {
-                back.GripPosition = Vector(backGrip.Value, back.GripPosition);
-                back.GripRotation = Quaternion.Euler(Vector(backTurn.Value, back.GripRotation.eulerAngles));
-            }
             if (handKey.Value.IsDown()) ToggleHand();
             if (backKey.Value.IsDown()) ToggleBack();
             if (takeKey.Value.IsDown()) Take();
@@ -200,9 +186,9 @@ namespace AstraPeak
 
         void ToggleHand()
         {
-            if (hand != null)
+            if (looks.InHand != null)
             {
-                Drop(ref hand);
+                looks.Hand(null);
                 return;
             }
             int slot = Inventory.Selected >= 0 ? Inventory.Selected : 0;
@@ -211,16 +197,15 @@ namespace AstraPeak
                 log.LogInfo("[probe] F6: nothing in your hands or first pocket");
                 return;
             }
-            var look = Looks.OfItem(prefab, "Astra's hand (probe): " + prefab.gameObject.name);
-            hand = astra.HoldItem(look, "rightHand", Vector(handGrip.Value, Vector3.zero), Quaternion.Euler(Vector(handTurn.Value, Vector3.zero)));
+            looks.Hand(prefab);
             log.LogInfo($"[probe] F6: {prefab.gameObject.name} in her right hand");
         }
 
         void ToggleBack()
         {
-            if (back != null)
+            if (looks.OnBack != null)
             {
-                Drop(ref back);
+                looks.Back(null);
                 return;
             }
             Component prefab = null;
@@ -232,8 +217,7 @@ namespace AstraPeak
                 log.LogInfo("[probe] F7: no backpack in PEAK's item list");
                 return;
             }
-            var look = Looks.OfItem(prefab, "Astra's back (probe): " + prefab.gameObject.name);
-            back = astra.HoldItem(look, "chest", Vector(backGrip.Value, Vector3.zero), Quaternion.Euler(Vector(backTurn.Value, Vector3.zero)));
+            looks.Back(prefab);
             log.LogInfo($"[probe] F7: {prefab.gameObject.name} on her back");
         }
 
@@ -302,14 +286,6 @@ namespace AstraPeak
             {
                 log.LogWarning($"[probe] F10: {e.Message}");
             }
-        }
-
-        static void Drop(ref HeldItem held)
-        {
-            var look = held.Item;
-            held.Release();
-            held = null;
-            if (look != null) UnityEngine.Object.Destroy(look);
         }
 
         static string F(Vector3 v) => string.Format(CultureInfo.InvariantCulture, "{0:0.00},{1:0.00},{2:0.00}", v.x, v.y, v.z);
