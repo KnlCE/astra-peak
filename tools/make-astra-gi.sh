@@ -59,6 +59,11 @@ cp licenses/astra-foundation-LICENSE.txt "$OUT/licenses/astra-foundation-LICENSE
 cp astra-gi.toml "$OUT/astra-gi.toml"
 # What [integration.link] names: the context, tool and event schemas and the skill (Astra Link).
 cp -r astra "$OUT/astra"
+# Her game pack (animpack.toml and its CC0 clips), which the ${astra_pack_inbox} row of astra-gi.toml
+# hands to the companion. `py` is the Windows launcher; python3 there may be the Store's stub.
+mkdir -p "$OUT/packs"
+PYA=$(command -v python3 >/dev/null && python3 -c 'pass' 2>/dev/null && echo python3 || echo py)
+"$PYA" -I tools/make-animpack.py "$OUT/packs/astra.peak-actions.astrapack"
 
 rm -f astra-gi.zip
 ( cd "$OUT" && zip -qr - . ) > astra-gi.zip

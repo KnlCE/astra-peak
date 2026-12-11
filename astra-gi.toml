@@ -132,6 +132,16 @@ name = "goal_reached"
 data = "astra/events/goal_reached.json"
 speaks = true
 
+# Her game pack (AstraPlugins spec/games/manifest.md §2.7): animpack.toml and two CC0 clips of its own
+# (animpack/LICENSES.md), built by tools/make-animpack.py: how she hands over, picks up and climbs over the
+# edge. The [[files]] row below hands it to the companion.
+[[integration.content]]
+path = "packs/astra.peak-actions.astrapack"
+kind = "animations"
+title = "PEAK: hand over, pick up, climb over"
+credit = "KnlCE"
+licence = "MIT"
+
 [target]                           # which game
 steam_appid = 3527290
 exe = "PEAK.exe"                   # relative to the game folder
@@ -146,6 +156,12 @@ to = "${profile}/BepInEx/core/"
 [[files]]
 from = "BepInEx/plugins/**"        # the foundation (Astra/) AND this integration (AstraPeak/)
 to = "${profile}/BepInEx/plugins/"
+
+# Her game pack, into the companion's pack inbox: the engine imports it from there and deletes the file;
+# uninstalling PEAK takes the pack away again.
+[[files]]
+from = "packs/**"
+to = "${astra_pack_inbox}/"
 
 # Beside the game's exe — the only files that touch the game folder. Each one is on the consent
 # sheet, pinned by its digest, backed up if it replaces a game file and restored on uninstall.
