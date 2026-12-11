@@ -121,7 +121,9 @@ namespace AstraPeak
         void Show(ref HeldItem held, ref Component of, ref Vector3 anchor, ref Quaternion turnBase, Component prefab, string bone,
             ConfigEntry<string> grip, ConfigEntry<string> turn, ConfigEntry<float> scale, bool middle, string name)
         {
-            if (prefab == of && (prefab == null || held != null)) return;
+            // By reference: an item the game has destroyed since compares equal to null in Unity, and "nothing in
+            // her hand" would then never be shown (a picked-up item stayed in her hand for good, 2026-12-12).
+            if (ReferenceEquals(prefab, of) && (prefab == null || held != null)) return;
             if (held != null)
             {
                 var old = held.Item;

@@ -376,7 +376,8 @@ namespace AstraPeak
                 return;
             }
             bag.Add(number, data);
-            looks?.Flash(picked);
+            // In her hand: PEAK's own prefab of it, not the item just picked up, which the game destroys now.
+            looks?.Flash(PeakWorld.Prefab(number) ?? picked);
             cues.Trigger("pick_up");
             EndWork("done", progress: 1);
         }
