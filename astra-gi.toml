@@ -8,6 +8,12 @@ authors = ["mihailinl"]
 license = "MIT"
 repo = "https://github.com/mihailinl/astra-peak"
 
+# What she does in PEAK, shown to the player in Astra's Games (one line per language, at most 600
+# characters; the launcher reads past a key of [integration] it does not know).
+[integration.description]
+en = "Climbs the rock after you along your own route and pulls herself over the edge at the top. Carries an item or your whole backpack, so its weight no longer drains your stamina. Hands things back as she took them: half-eaten food, a backpack with all that was in it. Fetches an item lying nearby and puts it in her bag. Items only in a solo run: in Games turn on «AI may act» and «She may act in the game»."
+ru = "Лезет по скале вслед за тобой, по твоему же маршруту, и выбирается через край наверх. Понесёт вещь или весь твой рюкзак, и его вес больше не отнимает у тебя выносливость. Отдаёт вещь такой, какой взяла: начатая еда остаётся начатой, рюкзак — со всем внутри. Сходит за предметом, который лежит рядом на земле, и положит его в свою сумку. Вещи — в соло; в «Играх» включи «ИИ может действовать» и «Она может действовать в игре»."
+
 # The one file the game loads this integration through: Doorstop's winhttp.dll, which the
 # [[game_files]] row below places beside the game's program. A game loads a DLL of that name by
 # itself, so the Workshop catalogue refuses a community release that places one without naming it
