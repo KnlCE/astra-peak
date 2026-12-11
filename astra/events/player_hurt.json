@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "affliction",
+    "amount_pct",
+    "stamina_max_pct"
+  ],
+  "properties": {
+    "affliction": {
+      "type": "string",
+      "enum": [
+        "injury",
+        "hunger",
+        "cold",
+        "poison",
+        "crab",
+        "curse",
+        "drowsy",
+        "weight",
+        "hot",
+        "thorns",
+        "spores",
+        "web",
+        "arrow",
+        "petrify",
+        "fly_trap"
+      ],
+      "description": "What came on in a moment"
+    },
+    "amount_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "How much of the stamina bar it took"
+    },
+    "stamina_max_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "What the afflictions leave of the bar now"
+    }
+  }
+}

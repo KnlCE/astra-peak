@@ -23,9 +23,17 @@ namespace AstraPeak
         /// <summary>A leap is never longer than this (beyond, the follower's teleport is honest).</summary>
         const float LeapReach = 30f;
 
+        /// <summary>How close "come" brings her, metres (flat).</summary>
+        const float ArriveDistance = 1.6f;
+        /// <summary>Her pace when she walks up to you on her own, metres a second.</summary>
+        const float WalkSpeed = 2.4f;
+
+        readonly Orders orders;
         Vector3 from, to;
         float leapTime, leapDuration, apex;
         bool leaping;
+
+        public MountainBrain(Orders orders) => this.orders = orders;
 
         public void Step(FrameContext f)
         {
@@ -40,9 +48,24 @@ namespace AstraPeak
                 f.Default.Step(f);
                 return;
             }
+            orders.Check(PeakPlayer.LocalCharacter);
+            orders.HerPlaced = true;
+            orders.HerPosition = her.Position;
             var player = f.Player.Value;
             var gap = player.Feet - her.Position;
             float flat = new Vector3(gap.x, 0, gap.z).magnitude;
+
+            // Her AI's orders (move): wait where she stands, or walk up to you. Following is the rest.
+            if (orders.Current == Orders.Mode.Stay)
+            {
+                f.Hold(player.Feet);
+                return;
+            }
+            if (orders.Current == Orders.Mode.Come && Mathf.Abs(gap.y) <= LeapHeight)
+            {
+                if (orders.ComeExpired || WalkUp(f, player)) orders.Arrived();
+                return;
+            }
 
             // On a wall, a rope or a vine — or in the air above/below where she can walk (a jump off
             // the top, the moment between letting go of a wall and touching ground): she WAITS where
@@ -91,6 +114,33 @@ namespace AstraPeak
             her.Airborne = t < 1;
             Face(her, to - from, f.DeltaTime * 3);
             if (t >= 1) leaping = false;
+        }
+
+        /// <summary>One step toward you; true once she is there, or can go no closer on foot (a wall, a
+        /// drop). Beyond the follower's start distance the follower walks her (it keeps to the ground).</summary>
+        static bool WalkUp(FrameContext f, PlayerInfo player)
+        {
+            var her = f.Her;
+            var to = player.Feet - her.Position;
+            to.y = 0;
+            float dist = to.magnitude;
+            if (dist <= ArriveDistance) return true;
+            if (dist > f.Follow.FollowStart)
+            {
+                f.Default.Step(f);
+                return false;
+            }
+            var dir = to / dist;
+            float step = Mathf.Min(dist - ArriveDistance + 0.05f, WalkSpeed * f.DeltaTime);
+            if (f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
+                f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _))
+                return true;
+            var next = her.Position + dir * step;
+            if (!f.GroundBelow(next + Vector3.up, 2.5f, out var hit)) return true;
+            her.Position = hit.point;
+            her.Airborne = false;
+            Face(her, dir, f.DeltaTime);
+            return false;
         }
 
         static void Face(Her her, Vector3 toward, float dt)

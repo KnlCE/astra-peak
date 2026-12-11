@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "count",
+    "free",
+    "task"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "How many things you carry for the player"
+    },
+    "free": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "How many more you can carry"
+    },
+    "task": {
+      "type": "string",
+      "enum": [
+        "following",
+        "waiting",
+        "coming"
+      ],
+      "description": "What you are doing for the player"
+    }
+  }
+}

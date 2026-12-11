@@ -69,6 +69,15 @@ namespace AstraPeak
             }
         }
 
+        static readonly GameType GuiManagerType = GameType.Find("GUIManager");
+        static readonly GameType LoadingType = GameType.Find("LoadingScreenHandler");
+
+        /// <summary>PEAK's pause menu is open.</summary>
+        public static bool Paused => GuiManagerType.Static<bool>("InPauseMenu");
+
+        /// <summary>A loading screen is up.</summary>
+        public static bool Loading => LoadingType.Static<bool>("loading");
+
         /// <summary>PEAK's item of this id from its database (the prefab), or null.</summary>
         public static Component Prefab(ushort id)
         {

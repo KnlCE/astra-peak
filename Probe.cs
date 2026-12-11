@@ -158,6 +158,12 @@ namespace AstraPeak
                 for (int i = 0; i < statuses.Length && i < StatusNames.Length; i++)
                     if (statuses[i] > 0.001f) sb.Append(' ').Append(StatusNames[i]).Append('=').Append(statuses[i].ToString("0.00", CultureInfo.InvariantCulture));
             sb.Append(" bag=").Append(bag.Count);
+            // The facts Link's events and context stand on: the mountain's part, dead / passed out, your height.
+            sb.Append(" seg=").Append(PeakPlayer.Segment).Append(" dead=").Append(PeakPlayer.IsDead).Append(" out=").Append(PeakPlayer.IsPassedOut)
+              .Append(" max=").Append(PeakPlayer.MaxStamina.ToString("0.00", CultureInfo.InvariantCulture))
+              .Append(" y=").Append(PeakPlayer.Center.y.ToString("0.0", CultureInfo.InvariantCulture))
+              .Append(" biome=").Append(PeakPlayer.Biome).Append(" prog=").Append(PeakPlayer.Progress(out int points)).Append('/').Append(points)
+              .Append(" grounded=").Append(PeakPlayer.Grounded).Append(" paused=").Append(PeakWorld.Paused).Append(" loading=").Append(PeakWorld.Loading);
             return sb.ToString();
         }
 

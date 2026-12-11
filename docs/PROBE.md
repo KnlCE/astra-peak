@@ -48,6 +48,13 @@ Curse, Drowsy, Weight, Hot, Thorns, Spores, Web, Arrow, Petrify, FlyTrap.
 
 ## The run (to do)
 
+**2026-12-11, first try: not run.** The test Astra (a debug daemon from `origin/main` + #712) came with an
+engine from 22.11, older than foundation 0.10.0: her model never appeared, so PEAK was not started. Also
+learned: the catalogue still installs astra.peak 0.3.2 on foundation 0.8.1 (0.3.3 on 0.10.0 is on its way
+through catalogue PR #41), and this probe needs 0.10.0 (`UseBones`, `HoldItem`): until then the run puts
+foundation 0.10.0 (astra-bepinex release `astra-gi.zip`, sha256 `c7ea81f8…`) into the profile beside the
+probe build.
+
 The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in the profile's
 `BepInEx/config/astra.peak.cfg`. In a **solo** run on the mountain:
 
@@ -55,8 +62,8 @@ The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in t
 |---|---|---|---|
 | 1 | F10 once | `astra.peak.items.tsv` written; "missing names" empty | |
 | 2 | stand on the beach | `[probe] alone=True` and its four facts | |
-| 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip tuned in the cfg) | |
-| 4 | F7 | a backpack on her back (grip tuned in the cfg) | |
+| 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip: `[Looks] HandGrip/HandTurn`, read live) | |
+| 4 | F7 | a backpack on her back (`[Looks] BackGrip/BackTurn`, read live) | |
 | 5 | half-eaten food in your hands, F8, then F9 | gone from your hands and pockets, then back in your hands with the same bites | |
 | 6 | a backpack with things in it on your back, empty hands, F8, F9 | your back empty and lighter (weight), then the backpack back with the same things | |
 | 7 | climb a wall, a rope, a vine | `[probe] wall pos=… normal=…` every 0.3 m; `rope …`/`vine … at` | |

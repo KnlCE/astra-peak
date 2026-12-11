@@ -44,7 +44,7 @@ namespace AstraPeak
             astra.Defaults.TeleportDistance = 60f;
             astra.Defaults.FollowStart = 4f;
             astra.UsePlayer(_ => PeakPlayer.Locate());
-            astra.UseBrain(new MountainBrain());
+            astra.UseBrain(new MountainBrain(orders));
             astra.OnFrame(f => f.Params.Set("climbing", PeakPlayer.Climbing));
             // The scout's own climb, as her move for `climbing`: recorded only while the player has
             // capture switched on for PEAK in Astra. The scouts are a Generic rig, so the bones are
@@ -52,18 +52,27 @@ namespace AstraPeak
             astra.CaptureWhile("climbing", "climb", () => PeakPlayer.Animator, PeakPlayer.Bones, still: PeakPlayer.Still);
             // The measurement before her items and her climbing (docs/PROBE.md): off unless switched on. It
             // runs in this plugin's own Update, so it reads the run even while she is not drawn.
+            // Astra Link: what her AI may do here and what it is told (astra-gi.toml [integration.link]).
+            // Nothing runs unless Astra started PEAK with Link on for it.
+            link = new PeakLink(astra, orders, bag, Logger);
             probe = new Probe(astra, looks, Config, Logger);
             Logger.LogInfo("Astra will climb PEAK with you");
         }
 
+        readonly Orders orders = new Orders();
+        readonly HerBag bag = new HerBag();
         HerLooks looks;
+        PeakLink link;
         Probe probe;
 
         void Update()
         {
+            bag.Check(PeakPlayer.LocalCharacter);
             looks?.Frame();
             probe?.Frame();
         }
+
+        void OnApplicationQuit() => link?.Quit();
 
         void FixedUpdate() => probe?.FixedFrame();
     }

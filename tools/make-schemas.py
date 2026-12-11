@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Write astra/context.json, astra/tools/*.json and astra/events/*.json: the schemas of Astra Link for PEAK.
+
+    py -I tools/make-schemas.py
+
+One place for the words her AI is told (link-v1.md section 6: facts only, every string an enum), so the
+enums cannot drift from each other. tools/check-link.py checks them against the C# that says them
+(PeakPlayer.Status, PeakLink's words) and against the spec's profiles.
+"""
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASTRA = os.path.join(ROOT, "astra")
+SCHEMA = "https://json-schema.org/draft/2020-12/schema"
+
+# PEAK's afflictions in its own order (CharacterAfflictions.STATUSTYPE), as PeakLink.Word says them.
+AFFLICTIONS = ["injury", "hunger", "cold", "poison", "crab", "curse", "drowsy", "weight", "hot",
+               "thorns", "spores", "web", "arrow", "petrify", "fly_trap"]
+# The biomes of PEAK's mountain (Biome.BiomeType, lowercased; PeakLink.BiomeWord), and "unknown".
+BIOMES = ["shore", "tropics", "roots", "alpine", "mesa", "volcano", "peak", "swamp", "temple",
+          "grasslands", "ocean", "skyblock", "hell", "unknown"]
+CLIMBING = ["none", "wall", "rope", "vine"]
+MOVES = ["follow", "stay", "come"]
+TASKS = ["following", "waiting", "coming"]
+
+
+def obj(props, required=(), **extra):
+    d = {"$schema": SCHEMA, "type": "object", "additionalProperties": False}
+    if required:
+        d["required"] = list(required)
+    d["properties"] = props
+    d.update(extra)
+    return d
+
+
+def enum(values, description=None):
+    d = {"type": "string", "enum": list(values)}
+    if description:
+        d["description"] = description
+    return d
+
+
+def integer(lo, hi, description=None):
+    d = {"type": "integer", "minimum": lo, "maximum": hi}
+    if description:
+        d["description"] = description
+    return d
+
+
+def number(lo, hi, description=None):
+    d = {"type": "number", "minimum": lo, "maximum": hi}
+    if description:
+        d["description"] = description
+    return d
+
+
+def boolean(description=None):
+    d = {"type": "boolean"}
+    if description:
+        d["description"] = description
+    return d
+
+
+pct = lambda what: integer(0, 100, what)
+
+files = {
+    "context.json": obj({
+        "biome": enum(BIOMES, "The biome of the mountain's part the run is in"),
+        "segment": integer(0, 6, "The mountain's part: 0 the beach, then one more at every campfire, 5 the peak's"),
+        "stamina_pct": pct("The player's stamina, to 10"),
+        "stamina_max_pct": pct("What the player's afflictions leave of the stamina bar, to 5"),
+        "worst_affliction": enum(["none"] + AFFLICTIONS, "The affliction that takes most of the bar (over 5 %)"),
+        "climbing": enum(CLIMBING, "What the player holds on to"),
+        "height_m": integer(-1000, 5000, "The player's height in the world, metres, to 10"),
+        "her_bag": integer(0, 4, "How many things you carry for the player"),
+    }, ["biome", "segment", "stamina_pct", "stamina_max_pct", "worst_affliction", "climbing", "height_m", "her_bag"]),
+
+    "tools/move.json": obj({
+        "to": enum(MOVES, "follow: climb with the player again; stay: wait where you stand; come: walk up to the player"),
+    }, ["to"]),
+    "tools/move.result.json": obj({
+        "doing": enum(MOVES),
+        "distance_m": number(0, 10000, "come: how far you were from the player"),
+    }, ["doing"]),
+
+    "tools/get_status.json": obj({}),
+    "tools/get_status.result.json": obj({
+        "stamina_pct": pct("Stamina, with any extra stamina"),
+        "stamina_max_pct": pct("What the afflictions leave of the stamina bar"),
+        "worst_affliction": enum(["none"] + AFFLICTIONS, "The affliction that takes most of the bar"),
+        "worst_pct": pct("Its share of the bar"),
+        "second_affliction": enum(AFFLICTIONS, "The next worst, if any"),
+        "second_pct": pct("Its share of the bar"),
+        "passed_out": boolean("Passed out: a friend could carry them"),
+        "climbing": enum(CLIMBING),
+    }, ["stamina_pct", "stamina_max_pct", "worst_affliction", "passed_out", "climbing"]),
+
+    "tools/bag_contents.json": obj({}),
+    "tools/bag_contents.result.json": obj({
+        "count": integer(0, 4, "How many things you carry for the player"),
+        "free": integer(0, 4, "How many more you can carry"),
+        "task": enum(TASKS, "What you are doing for the player"),
+    }, ["count", "free", "task"]),
+
+    "tools/stop_work.json": obj({}),
+    "tools/stop_work.result.json": obj({
+        "stopped": boolean(),
+        "was": enum(["nothing", "waiting", "coming"]),
+    }, ["stopped", "was"]),
+
+    "events/session_started.json": obj({}),
+    "events/session_ended.json": obj({}),
+    "events/player_died.json": obj({}),
+    "events/player_revived.json": obj({}),
+    "events/player_hurt.json": obj({
+        "affliction": enum(AFFLICTIONS, "What came on in a moment"),
+        "amount_pct": pct("How much of the stamina bar it took"),
+        "stamina_max_pct": pct("What the afflictions leave of the bar now"),
+    }, ["affliction", "amount_pct", "stamina_max_pct"]),
+    "events/player_fell.json": obj({
+        "height_m": number(0, 10000, "How far the player fell"),
+    }, ["height_m"]),
+    "events/goal_reached.json": obj({
+        "goal": enum(["campfire", "peak"], "A campfire (the next part of the mountain) or the peak"),
+        "biome": enum(BIOMES, "The biome of the part the run is in now"),
+    }, ["goal"]),
+}
+
+for rel, doc in files.items():
+    path = os.path.join(ASTRA, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(doc, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+print(f"make-schemas: {len(files)} schemas in astra/")

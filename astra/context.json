@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "biome",
+    "segment",
+    "stamina_pct",
+    "stamina_max_pct",
+    "worst_affliction",
+    "climbing",
+    "height_m",
+    "her_bag"
+  ],
+  "properties": {
+    "biome": {
+      "type": "string",
+      "enum": [
+        "shore",
+        "tropics",
+        "roots",
+        "alpine",
+        "mesa",
+        "volcano",
+        "peak",
+        "swamp",
+        "temple",
+        "grasslands",
+        "ocean",
+        "skyblock",
+        "hell",
+        "unknown"
+      ],
+      "description": "The biome of the mountain's part the run is in"
+    },
+    "segment": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6,
+      "description": "The mountain's part: 0 the beach, then one more at every campfire, 5 the peak's"
+    },
+    "stamina_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "The player's stamina, to 10"
+    },
+    "stamina_max_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "What the player's afflictions leave of the stamina bar, to 5"
+    },
+    "worst_affliction": {
+      "type": "string",
+      "enum": [
+        "none",
+        "injury",
+        "hunger",
+        "cold",
+        "poison",
+        "crab",
+        "curse",
+        "drowsy",
+        "weight",
+        "hot",
+        "thorns",
+        "spores",
+        "web",
+        "arrow",
+        "petrify",
+        "fly_trap"
+      ],
+      "description": "The affliction that takes most of the bar (over 5 %)"
+    },
+    "climbing": {
+      "type": "string",
+      "enum": [
+        "none",
+        "wall",
+        "rope",
+        "vine"
+      ],
+      "description": "What the player holds on to"
+    },
+    "height_m": {
+      "type": "integer",
+      "minimum": -1000,
+      "maximum": 5000,
+      "description": "The player's height in the world, metres, to 10"
+    },
+    "her_bag": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "How many things you carry for the player"
+    }
+  }
+}

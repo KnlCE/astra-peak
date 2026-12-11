@@ -131,6 +131,41 @@ namespace AstraPeak
             return d != null && IsVineClimbing.Get(d) ? HeldVineMember.Get(d) : null;
         }
 
+        static readonly GameType ProgressType = GameType.Find("MountainProgressHandler");
+        static readonly Member<System.Array> ProgressPoints = ProgressType.Member<System.Array>("progressPoints");
+        static readonly Member<int> MaxProgress = ProgressType.Member<int>("maxProgressPointReached");
+
+        /// <summary>How far up the mountain the run has come: the last of PEAK's progress points reached
+        /// (<c>MountainProgressHandler.maxProgressPointReached</c>, -1 for none) and how many there are (the
+        /// last is the peak).</summary>
+        public static int Progress(out int points)
+        {
+            // Zorro's Singleton keeps it in _instance; its Instance getter looks one up when there is none.
+            var h = ProgressType.Static<object>("_instance");
+            var all = ProgressPoints.Get(h);
+            points = all?.Length ?? 0;
+            return h == null ? -1 : MaxProgress.Get(h, -1);
+        }
+
+        /// <summary>Your scout stands on something (not jumping, falling, climbing).</summary>
+        public static bool Grounded => IsGrounded.Get(Data);
+
+        static readonly System.Reflection.MethodInfo BiomeForSegment =
+            Peak.Method(MapHandlerType, "GetBiomeForSegment", true, typeof(int));
+
+        /// <summary>The biome of the mountain's part the run is in, as PEAK names it (<c>Biome.BiomeType</c>:
+        /// Shore, Tropics, Roots, Alpine, Mesa, Volcano, Peak…), lowercased; null outside a run.</summary>
+        public static string Biome
+        {
+            get
+            {
+                int s = Segment;
+                if (s < 0) return null;
+                var b = Peak.Call<object>(BiomeForSegment, null, null, s);
+                return b == null ? null : b.ToString().ToLowerInvariant();
+            }
+        }
+
         /// <summary>The part of the mountain the run is in: PEAK's <c>Segment</c> (0 Beach, 1 Tropics,
         /// 2 Alpine, 3 Caldera, 4 TheKiln, 5 Peak, 6 Void), or -1 outside a run.</summary>
         public static int Segment

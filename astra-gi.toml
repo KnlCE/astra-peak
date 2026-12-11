@@ -15,6 +15,75 @@ repo = "https://github.com/mihailinl/astra-peak"
 [integration.capabilities]
 companion = ["presentation"]
 
+# Astra Link (AstraPlugins spec/games/link-v1.md): what her AI may do here and what it is told. The
+# schemas are written by tools/make-schemas.py and checked by tools/check-link.py. astra/SKILL.md MUST
+# start with its frontmatter (name, description): without it Astra drops this whole table.
+[integration.link]
+context = "astra/context.json"
+shares_other_players = false
+skill = "astra/SKILL.md"
+
+[[integration.link.tools]]
+name = "move"
+description = "Climb with the player, wait where you stand, or walk up to the player"
+params = "astra/tools/move.json"
+result = "astra/tools/move.result.json"
+danger = "low"
+companion = true
+
+[[integration.link.tools]]
+name = "get_status"
+description = "The player's stamina, what their afflictions leave of it and the two worst, whether they are passed out or climbing"
+params = "astra/tools/get_status.json"
+result = "astra/tools/get_status.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "bag_contents"
+description = "How many things you carry for the player, and what you are doing for them"
+params = "astra/tools/bag_contents.json"
+result = "astra/tools/bag_contents.result.json"
+danger = "low"
+
+[[integration.link.tools]]
+name = "stop_work"
+description = "Stop whatever you are doing for the player and climb with them again"
+params = "astra/tools/stop_work.json"
+result = "astra/tools/stop_work.result.json"
+danger = "low"
+stops = true
+companion = true
+
+[[integration.link.events]]
+name = "session_started"
+data = "astra/events/session_started.json"
+
+[[integration.link.events]]
+name = "session_ended"
+data = "astra/events/session_ended.json"
+
+[[integration.link.events]]
+name = "player_hurt"
+data = "astra/events/player_hurt.json"
+
+[[integration.link.events]]
+name = "player_fell"
+data = "astra/events/player_fell.json"
+
+[[integration.link.events]]
+name = "player_died"
+data = "astra/events/player_died.json"
+speaks = true
+
+[[integration.link.events]]
+name = "player_revived"
+data = "astra/events/player_revived.json"
+
+[[integration.link.events]]
+name = "goal_reached"
+data = "astra/events/goal_reached.json"
+speaks = true
+
 [target]                           # which game
 steam_appid = 3527290
 exe = "PEAK.exe"                   # relative to the game folder

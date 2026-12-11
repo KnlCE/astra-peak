@@ -57,3 +57,12 @@ Optionable`1           -                              type      -
 Character              Center                         instance  Vector3
 CharacterRefs          grabbing                       instance  object
 CharacterGrabbing      -                              type      -
+CharacterData          extraStamina                   instance  Single
+CharacterData          passedOut                      instance  Boolean
+MapHandler             Exists                         static    Boolean
+MapHandler             CurrentSegmentNumber           static    Segment
+MountainProgressHandler progressPoints                 instance  ProgressPoint[]
+MountainProgressHandler maxProgressPointReached        instance  Int32
+GUIManager             InPauseMenu                    static    Boolean
+LoadingScreenHandler   loading                        static    Boolean
+MountainProgressHandler _instance                      static    MountainProgressHandler

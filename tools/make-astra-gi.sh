@@ -57,6 +57,8 @@ cp licenses/BepInEx-LICENSE.txt "$OUT/licenses/BepInEx-LICENSE.txt"
 cp licenses/astra-foundation-LICENSE.txt "$OUT/licenses/astra-foundation-LICENSE.txt"
 
 cp astra-gi.toml "$OUT/astra-gi.toml"
+# What [integration.link] names: the context, tool and event schemas and the skill (Astra Link).
+cp -r astra "$OUT/astra"
 
 rm -f astra-gi.zip
 ( cd "$OUT" && zip -qr - . ) > astra-gi.zip

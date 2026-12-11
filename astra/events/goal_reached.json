@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "goal"
+  ],
+  "properties": {
+    "goal": {
+      "type": "string",
+      "enum": [
+        "campfire",
+        "peak"
+      ],
+      "description": "A campfire (the next part of the mountain) or the peak"
+    },
+    "biome": {
+      "type": "string",
+      "enum": [
+        "shore",
+        "tropics",
+        "roots",
+        "alpine",
+        "mesa",
+        "volcano",
+        "peak",
+        "swamp",
+        "temple",
+        "grasslands",
+        "ocean",
+        "skyblock",
+        "hell",
+        "unknown"
+      ],
+      "description": "The biome of the part the run is in now"
+    }
+  }
+}
