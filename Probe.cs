@@ -19,7 +19,7 @@ namespace AstraPeak
     /// <list type="bullet">
     /// <item>F6 — the look of the item in your hands (else your first pocket's) in her right hand (<see cref="HerLooks"/>, grips in <c>[Looks]</c>);</item>
     /// <item>F7 — the look of your backpack (else PEAK's plain one) on her back;</item>
-    /// <item>F8 — (alone only) the item in your hands (with empty hands, your backpack) goes into the probe's
+    /// <item>F5 — (alone only) the item in your hands (with empty hands, your backpack) goes into the probe's
     /// bag, as PEAK takes eaten food;</item>
     /// <item>F9 — (alone only) the last item of the probe's bag back to you (into your hands, a backpack onto
     /// your back), with its data;</item>
@@ -79,7 +79,7 @@ namespace AstraPeak
             enabled = config.Bind("Probe", "Enabled", false, "The measurement (docs/PROBE.md): logs the run and enables the probe's keys. Off for play.");
             handKey = config.Bind("Probe", "HandKey", new KeyboardShortcut(KeyCode.F6), "Her right hand: the look of the item in yours.");
             backKey = config.Bind("Probe", "BackKey", new KeyboardShortcut(KeyCode.F7), "Her back: the look of your backpack.");
-            takeKey = config.Bind("Probe", "TakeKey", new KeyboardShortcut(KeyCode.F8), "Alone only: the item in your hands into the probe's bag.");
+            takeKey = config.Bind("Probe", "TakeKey", new KeyboardShortcut(KeyCode.F5), "Alone only: the item in your hands into the probe's bag. Not F8: that is the foundation's own show/hide key ([General] Toggle).");
             giveKey = config.Bind("Probe", "GiveKey", new KeyboardShortcut(KeyCode.F9), "Alone only: the probe bag's last item back into your hands.");
             dumpKey = config.Bind("Probe", "DumpKey", new KeyboardShortcut(KeyCode.F10), "PEAK's item list into BepInEx/config/astra.peak.items.tsv.");
             helpKey = config.Bind("Probe", "HelpKey", new KeyboardShortcut(KeyCode.F11), "Alone only, held while you climb: PEAK's helping hand (EnviroGrab) pulls you to her right hand.");
@@ -231,7 +231,7 @@ namespace AstraPeak
         {
             if (!PeakWorld.Alone)
             {
-                log.LogInfo("[probe] F8: not alone in this run: nothing taken");
+                log.LogInfo("[probe] take: not alone in this run: nothing taken");
                 return;
             }
             // The item in your hands; with empty hands, the backpack on your back (with what is in it).
@@ -239,27 +239,27 @@ namespace AstraPeak
                 : Inventory.Peek(Inventory.BackSlot, out _, out _) ? Inventory.BackSlot : -1;
             if (slot < 0)
             {
-                log.LogInfo("[probe] F8: nothing in your hands or on your back");
+                log.LogInfo("[probe] take: nothing in your hands or on your back");
                 return;
             }
             if (Inventory.Take((byte)slot, out var id, out var data))
             {
                 bag.Add(new KeyValuePair<ushort, object>(id, data));
-                log.LogInfo($"[probe] F8: took item {id} from slot {slot} (data {(data == null ? "none" : data.GetType().Name)}); bag={bag.Count}");
+                log.LogInfo($"[probe] take: took item {id} from slot {slot} (data {(data == null ? "none" : data.GetType().Name)}); bag={bag.Count}");
             }
-            else log.LogInfo($"[probe] F8: could not take slot {slot}");
+            else log.LogInfo($"[probe] take: could not take slot {slot}");
         }
 
         void Give()
         {
             if (!PeakWorld.Alone)
             {
-                log.LogInfo("[probe] F9: not alone in this run: nothing given");
+                log.LogInfo("[probe] give: not alone in this run: nothing given");
                 return;
             }
             if (bag.Count == 0)
             {
-                log.LogInfo("[probe] F9: the probe's bag is empty");
+                log.LogInfo("[probe] give: the probe's bag is empty");
                 return;
             }
             var last = bag[bag.Count - 1];
@@ -267,9 +267,9 @@ namespace AstraPeak
             if (slot >= 0)
             {
                 bag.RemoveAt(bag.Count - 1);
-                log.LogInfo($"[probe] F9: gave item {last.Key} into slot {slot}; bag={bag.Count}");
+                log.LogInfo($"[probe] give: gave item {last.Key} into slot {slot}; bag={bag.Count}");
             }
-            else log.LogInfo($"[probe] F9: no room for item {last.Key}");
+            else log.LogInfo($"[probe] give: no room for item {last.Key}");
         }
 
         void Dump()

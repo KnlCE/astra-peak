@@ -74,8 +74,8 @@ The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in t
 | 2 | stand on the beach | `[probe] alone=True` and its four facts | **yes** in the airport of a local game: `alone=True (offline=True inRoom=True master=True players=1)` |
 | 3 | an item in your hands, F6 | the item in her right hand, moving with her arm (grip: `[Looks] HandGrip/HandTurn`, read live) | **yes** after the glove fix: the passport held by its edge at her hip |
 | 4 | F7 | a backpack on her back (`[Looks] BackGrip/BackTurn`, read live) | **yes** after the anchor fix: on her back, bedroll down; `Backpack/Mesh_Worn` drawn |
-| 5 | half-eaten food in your hands, F8, then F9 | gone from your hands and pockets, then back in your hands with the same bites | |
-| 6 | a backpack with things in it on your back, empty hands, F8, F9 | your back empty and lighter (weight), then the backpack back with the same things | |
+| 5 | half-eaten food in your hands, F5, then F9 | gone from your hands and pockets, then back in your hands with the same bites | |
+| 6 | a backpack with things in it on your back, empty hands, F5, F9 | your back empty and lighter (weight), then the backpack back with the same things | |
 | 7 | climb a wall, a rope, a vine | `[probe] wall pos=… normal=…` every 0.3 m; `rope …`/`vine … at` | |
 | 8 | climb below her hand, hold F11 | pulled up toward her hand; no fall | |
-| 9 | (co-op, if a friend is on) F8 | `not alone`: nothing taken | |
+| 9 | (co-op, if a friend is on) F5 | `not alone`: nothing taken | |
