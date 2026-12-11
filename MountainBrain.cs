@@ -1,4 +1,5 @@
 using Astra.Sdk;
+using BepInEx.Configuration;
 using UnityEngine;
 
 namespace AstraPeak
@@ -7,8 +8,11 @@ namespace AstraPeak
     /// How she climbs PEAK with you. Every ordinary frame is the foundation's follower (walking the
     /// terrain, sliding along rocks, stepping up and down). This brain adds the mountain:
     /// <list type="bullet">
-    /// <item>while you are on a wall, a rope or a vine (or in the air above where she can walk), she
-    /// waits where she stands, under gravity, looking at you;</item>
+    /// <item>while you are on a wall, a rope or a vine, she CLIMBS after you along your own climb
+    /// (<see cref="ClimbTrail"/>), a couple of metres below you, facing the rock, and climbs over the top
+    /// where you got off;</item>
+    /// <item>where there is no trail to climb (she is too far from where you started, or you are in
+    /// the air above where she can walk), she waits where she stands, under gravity, looking at you;</item>
     /// <item>when you stand again higher (or lower) than she can walk, she LEAPS to a spot beside you:
     /// a real arc, airborne the whole way, so her animation set plays a jump, not a teleport. With no
     /// ground beside you, she waits instead of landing in you.</item>
@@ -28,12 +32,37 @@ namespace AstraPeak
         /// <summary>Her pace when she walks up to you on her own, metres a second.</summary>
         const float WalkSpeed = 2.4f;
 
+        /// <summary>She takes up your climb only from this close to where it starts (flat metres), and
+        /// within this much height of its foot.</summary>
+        const float BoardReach = 5f, BoardHeight = 3f;
+
         readonly Orders orders;
+        readonly ClimbTrail trails;
+        readonly ConfigEntry<float> handHeight, wallGap, behind, climbSpeed;
         Vector3 from, to;
         float leapTime, leapDuration, apex;
         bool leaping;
 
-        public MountainBrain(Orders orders) => this.orders = orders;
+        // Her climb: the trail she is on and how far along it (metres), and her height (for where her
+        // hands are above her feet).
+        ClimbTrail.Trail on;
+        float at, herHeight = 1.5f;
+
+        /// <summary>She is on a wall, a rope or a vine (her animation set's <c>climbing</c>).</summary>
+        public bool Climbing => on != null;
+
+        /// <summary>How fast she climbs now, metres a second along the trail (<c>climb_speed</c>).</summary>
+        public float ClimbSpeed { get; private set; }
+
+        public MountainBrain(Orders orders, ClimbTrail trails, ConfigFile config)
+        {
+            this.orders = orders;
+            this.trails = trails;
+            handHeight = config.Bind("Climb", "HandHeight", 1.0f, "Where her hands are on the rock above her feet while she climbs, as a share of her height.");
+            wallGap = config.Bind("Climb", "WallGap", 0.3f, "How far her body keeps off the rock while she climbs, metres.");
+            behind = config.Bind("Climb", "Behind", 2.0f, "How far below you she climbs, metres along your climb.");
+            climbSpeed = config.Bind("Climb", "Speed", 1.4f, "Her climbing pace, metres a second (twice that while she is far behind).");
+        }
 
         public void Step(FrameContext f)
         {
@@ -52,6 +81,14 @@ namespace AstraPeak
             orders.HerPlaced = true;
             orders.HerPosition = her.Position;
             var player = f.Player.Value;
+            if (player.Height > 0) herHeight = player.Height * 0.95f; // she is sized to 0.95 of your scout
+            ClimbSpeed = 0;
+            // On your climb she finishes it (or leaves it when you fall): no order takes her off the rock.
+            if (on != null || (PeakPlayer.Climbing && orders.Current != Orders.Mode.Stay && Board(her)))
+            {
+                Climb(f, player);
+                return;
+            }
             var gap = player.Feet - her.Position;
             float flat = new Vector3(gap.x, 0, gap.z).magnitude;
 
@@ -114,6 +151,105 @@ namespace AstraPeak
             her.Airborne = t < 1;
             Face(her, to - from, f.DeltaTime * 3);
             if (t >= 1) leaping = false;
+        }
+
+        /// <summary>Take up your climb when she stands near where it starts and you are well up it.</summary>
+        bool Board(Her her)
+        {
+            var t = trails.Latest;
+            if (t == null || !t.Open || t.Points.Count < 2 || t.Length < behind.Value + 0.5f) return false;
+            var foot = Feet(t, 0);
+            var d = foot - her.Position;
+            if (new Vector3(d.x, 0, d.z).magnitude > BoardReach || Mathf.Abs(d.y) > BoardHeight) return false;
+            on = t;
+            at = 0;
+            return true;
+        }
+
+        /// <summary>A frame on the rock: up your trail to a couple of metres below you, or to its end and
+        /// over the top where you got off. You falling (standing well below her, off the rock) takes her
+        /// off it to you.</summary>
+        void Climb(FrameContext f, PlayerInfo player)
+        {
+            var her = f.Her;
+            if (!trails.Holds(on) || on.Points.Count < 2)
+            {
+                Off(f, player);
+                return;
+            }
+            var foot = Feet(on, at);
+            if (!on.Open && on.Exit == null && !PeakPlayer.Climbing && player.Grounded && player.Feet.y < foot.y - LeapHeight)
+            {
+                Off(f, player); // you fell or jumped down: she comes down to you
+                return;
+            }
+            float target = on.Open ? Mathf.Max(0, on.Length - behind.Value) : on.Length;
+            float pace = climbSpeed.Value * (target - at > 4f ? 2f : 1f);
+            float was = at;
+            at = Mathf.MoveTowards(at, target, pace * f.DeltaTime);
+            ClimbSpeed = f.DeltaTime > 0 ? Mathf.Abs(at - was) / f.DeltaTime : 0;
+            her.Position = Feet(on, at);
+            her.Airborne = false;
+            var normal = Normal(on, at);
+            var face = -new Vector3(normal.x, 0, normal.z);
+            if (face.sqrMagnitude < 1e-4f) face = player.Forward;
+            Face(her, face, f.DeltaTime * 2);
+            if (!on.Open && at >= on.Length - 0.02f)
+            {
+                // The top: over the edge where you got off (a short arc, and her animation set's
+                // climb_up), else down to you.
+                var exit = on.Exit;
+                on = null;
+                if (exit.HasValue)
+                {
+                    f.Cues.Trigger("climb_up");
+                    Leap(her, exit.Value);
+                }
+                else Off(f, player);
+            }
+        }
+
+        /// <summary>Off the rock: a leap to a spot beside you, or the follower.</summary>
+        void Off(FrameContext f, PlayerInfo player)
+        {
+            on = null;
+            if (player.Grounded && f.TrySpotNear(player.Feet, player.Forward, f.Follow.KeepDistance, out var spot)) Leap(f.Her, spot);
+            else f.Hold(player.Feet);
+        }
+
+        /// <summary>Her feet when her hands are <paramref name="along"/> metres up the trail: below the
+        /// hands by her reach, off the rock by the gap.</summary>
+        Vector3 Feet(ClimbTrail.Trail t, float along) =>
+            Hands(t, along) - Vector3.up * (herHeight * handHeight.Value) + Normal(t, along) * wallGap.Value;
+
+        static Vector3 Hands(ClimbTrail.Trail t, float along)
+        {
+            int i = Index(t, along);
+            if (i >= t.Points.Count - 1) return t.Points[t.Points.Count - 1].Now();
+            float span = t.Along[i + 1] - t.Along[i];
+            float k = span > 1e-4f ? (along - t.Along[i]) / span : 0;
+            return Vector3.Lerp(t.Points[i].Now(), t.Points[i + 1].Now(), k);
+        }
+
+        /// <summary>Which way the rock faces there (a rope or vine: none).</summary>
+        static Vector3 Normal(ClimbTrail.Trail t, float along)
+        {
+            int i = Index(t, along);
+            var n = t.Points[Mathf.Min(i, t.Points.Count - 1)].Normal;
+            return n.sqrMagnitude > 1e-4f ? n.normalized : Vector3.zero;
+        }
+
+        /// <summary>The trail point at or before <paramref name="along"/> metres.</summary>
+        static int Index(ClimbTrail.Trail t, float along)
+        {
+            int lo = 0, hi = t.Along.Count - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (t.Along[mid] <= along) lo = mid;
+                else hi = mid - 1;
+            }
+            return lo;
         }
 
         /// <summary>One step toward you; true once she is there, or can go no closer on foot (a wall, a

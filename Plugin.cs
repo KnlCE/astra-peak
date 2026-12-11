@@ -29,7 +29,8 @@ namespace AstraPeak
             Peak.LoadAssemblies();
             Peak.Log = Logger.LogWarning;
             var astra = AstraSdk.Register(MyPluginInfo.PLUGIN_GUID, "PEAK")
-                .DeclareParam("climbing", ParamType.Bool);
+                .DeclareParam("climbing", ParamType.Bool)
+                .DeclareParam("climb_speed", ParamType.Float);
             // What she visibly holds and wears; it names her bones (rightHand, chest) here, as the hello says
             // them when the game connects.
             looks = new HerLooks(astra, Config);
@@ -44,9 +45,16 @@ namespace AstraPeak
             astra.Defaults.TeleportDistance = 60f;
             astra.Defaults.FollowStart = 4f;
             astra.UsePlayer(_ => PeakPlayer.Locate());
-            astra.UseBrain(new MountainBrain(orders));
-            astra.OnFrame(f => f.Params.Set("climbing", PeakPlayer.Climbing));
-            // The scout's own climb, as her move for `climbing`: recorded only while the player has
+            brain = new MountainBrain(orders, trails, Config);
+            astra.UseBrain(brain);
+            // Her own climb (MountainBrain on your trail): climbing while she is on the rock, and how fast.
+            astra.OnFrame(f =>
+            {
+                f.Params.Set("climbing", brain.Climbing);
+                f.Params.Set("climb_speed", brain.ClimbSpeed);
+            });
+            // The scout's own climb, as her move for `climbing`: recorded while she climbs your trail (a couple
+            // of metres behind you, so your scout climbs too for nearly all of it), and only while the player has
             // capture switched on for PEAK in Astra. The scouts are a Generic rig, so the bones are
             // named; AimJoint turns the upper body with where the player looks, so it is held still.
             astra.CaptureWhile("climbing", "climb", () => PeakPlayer.Animator, PeakPlayer.Bones, still: PeakPlayer.Still);
@@ -61,13 +69,23 @@ namespace AstraPeak
 
         readonly Orders orders = new Orders();
         readonly HerBag bag = new HerBag();
+        readonly ClimbTrail trails = new ClimbTrail();
+        MountainBrain brain;
+        object scout;
         HerLooks looks;
         PeakLink link;
         Probe probe;
 
         void Update()
         {
-            bag.Check(PeakPlayer.LocalCharacter);
+            var now = PeakPlayer.LocalCharacter;
+            if (!ReferenceEquals(now, scout))
+            {
+                scout = now;
+                trails.Clear(); // a new scout (a new run): your old climbs are another mountain's
+            }
+            bag.Check(now);
+            if (now != null) trails.Frame();
             looks?.Frame();
             probe?.Frame();
         }
