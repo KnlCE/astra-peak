@@ -51,7 +51,7 @@ Curse, Drowsy, Weight, Hot, Thorns, Spores, Web, Arrow, Petrify, FlyTrap.
 **2026-12-11, first try: not run.** The test Astra (a debug daemon from `origin/main` + #712) came with an
 engine from 22.11, older than foundation 0.10.0: her model never appeared, so PEAK was not started. Also
 learned: the catalogue still installs astra.peak 0.3.2 on foundation 0.8.1 (0.3.3 on 0.10.0 is on its way
-through catalogue PR #41), and this probe needs 0.10.0 (`UseBones`, `HoldItem`): until then the run puts
+through catalogue PR #41; in the index since serial 1796980903), and this probe needs 0.10.0 (`UseBones`, `HoldItem`): until then the run puts
 foundation 0.10.0 (astra-bepinex release `astra-gi.zip`, sha256 `c7ea81f8…`) into the profile beside the
 probe build.
 

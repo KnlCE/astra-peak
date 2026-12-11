@@ -25,6 +25,9 @@ namespace AstraPeak
         const float NewClimbGap = 3f;
         /// <summary>How long after you let go your first footing still ends the trail, seconds.</summary>
         const float ExitWithin = 2.5f;
+        /// <summary>Standing no lower than this below where your hands last were is getting off at the
+        /// top; lower is a fall (or a jump down), metres.</summary>
+        public const float TopBelowHands = 1.2f;
         /// <summary>A trail longer than this keeps only its newest points.</summary>
         const int MaxPoints = 2000;
 
@@ -94,7 +97,7 @@ namespace AstraPeak
                     if (feet.HasValue && open.Points.Count > 0)
                     {
                         var last = open.Points[open.Points.Count - 1].Now();
-                        if (feet.Value.y > last.y - 1.2f && Vector3.Distance(feet.Value, last) < 3f) open.Exit = feet.Value;
+                        if (feet.Value.y > last.y - TopBelowHands && Vector3.Distance(feet.Value, last) < 3f) open.Exit = feet.Value;
                     }
                     letGoAt = -100;
                 }

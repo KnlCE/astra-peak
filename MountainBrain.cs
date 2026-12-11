@@ -177,10 +177,12 @@ namespace AstraPeak
                 Off(f, player);
                 return;
             }
-            var foot = Feet(on, at);
-            if (!on.Open && on.Exit == null && !PeakPlayer.Climbing && player.Grounded && player.Feet.y < foot.y - LeapHeight)
+            // You let go and stand below where your hands last were: a fall or a jump down, not the top
+            // (ClimbTrail's own test for where you got off). She comes down to you instead of finishing it.
+            if (!on.Open && on.Exit == null && !PeakPlayer.Climbing && player.Grounded
+                && player.Feet.y <= Hands(on, on.Length).y - ClimbTrail.TopBelowHands)
             {
-                Off(f, player); // you fell or jumped down: she comes down to you
+                Off(f, player);
                 return;
             }
             float target = on.Open ? Mathf.Max(0, on.Length - behind.Value) : on.Length;
