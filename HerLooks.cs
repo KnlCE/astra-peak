@@ -131,6 +131,7 @@ namespace AstraPeak
                 held = null;
                 if (old != null)
                 {
+                    log?.LogInfo($"[looks] {old.name}: put away");
                     Looks.Forget(old);
                     Object.Destroy(old);
                 }
