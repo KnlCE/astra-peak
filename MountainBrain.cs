@@ -190,11 +190,29 @@ namespace AstraPeak
             float was = at;
             at = Mathf.MoveTowards(at, target, pace * f.DeltaTime);
             ClimbSpeed = f.DeltaTime > 0 ? Mathf.Abs(at - was) / f.DeltaTime : 0;
-            her.Position = Feet(on, at);
+            var feet = Feet(on, at);
+            // Where her hands go, off the rock by the same gap. Under an overhang that is further OUT
+            // than her feet: then all of her moves out, so the rock above her stays outside her head
+            // and chest (2026-12-11: hands on the rock tipped her into it; leaning her along an
+            // overhang laid her out flat in the air instead). A climber's body stays nearly upright.
+            var hands = Hands(on, at) + Normal(on, at) * wallGap.Value;
+            var outward = Normal(on, at);
+            outward.y = 0;
+            if (outward.sqrMagnitude > 1e-4f)
+            {
+                outward.Normalize();
+                float over = Vector3.Dot(hands - feet, outward);
+                if (over > 0) feet += outward * over;
+            }
+            her.Position = feet;
             her.Airborne = false;
+            // Up from her feet toward her hands, no more than MaxLean off upright; facing into the rock.
+            var up = hands - feet;
+            up = up.sqrMagnitude > 1e-4f ? Vector3.RotateTowards(Vector3.up, up.normalized, MaxLean * Mathf.Deg2Rad, 0) : Vector3.up;
+            her.Up = Vector3.Slerp(her.Up ?? Vector3.up, up, Mathf.Clamp01(f.DeltaTime * 4));
             var normal = Normal(on, at);
-            var face = -new Vector3(normal.x, 0, normal.z);
-            if (face.sqrMagnitude < 1e-4f) face = player.Forward;
+            var face = Vector3.ProjectOnPlane(-normal, her.Up.Value);
+            if (normal.sqrMagnitude < 1e-4f || face.sqrMagnitude < 1e-4f) face = Vector3.ProjectOnPlane(player.Forward, her.Up.Value);
             Face(her, face, f.DeltaTime * 2);
             if (!on.Open && at >= on.Length - 0.02f)
             {
@@ -202,6 +220,7 @@ namespace AstraPeak
                 // climb_up), else down to you.
                 var exit = on.Exit;
                 on = null;
+                her.Up = null;
                 if (exit.HasValue)
                 {
                     f.Cues.Trigger("climb_up");
@@ -215,14 +234,24 @@ namespace AstraPeak
         void Off(FrameContext f, PlayerInfo player)
         {
             on = null;
+            f.Her.Up = null;
             if (player.Grounded && f.TrySpotNear(player.Feet, player.Forward, f.Follow.KeepDistance, out var spot)) Leap(f.Her, spot);
             else f.Hold(player.Feet);
         }
 
-        /// <summary>Her feet when her hands are <paramref name="along"/> metres up the trail: below the
-        /// hands by her reach, off the rock by the gap.</summary>
-        Vector3 Feet(ClimbTrail.Trail t, float along) =>
-            Hands(t, along) - Vector3.up * (herHeight * handHeight.Value) + Normal(t, along) * wallGap.Value;
+        /// <summary>Her feet when her hands are <paramref name="along"/> metres up the trail: where your hands
+        /// were her reach further down it — on the rock's own face, so a slope that leans back does not swallow
+        /// her as a point straight below would — off the rock by the gap. Below the trail's first point,
+        /// straight down from it.</summary>
+        Vector3 Feet(ClimbTrail.Trail t, float along)
+        {
+            float back = along - herHeight * handHeight.Value;
+            var foot = back >= 0 ? Hands(t, back) : Hands(t, 0) + Vector3.up * back;
+            return foot + Normal(t, Mathf.Max(0, back)) * wallGap.Value;
+        }
+
+        /// <summary>How far off upright she leans on a slope, degrees.</summary>
+        const float MaxLean = 15f;
 
         static Vector3 Hands(ClimbTrail.Trail t, float along)
         {

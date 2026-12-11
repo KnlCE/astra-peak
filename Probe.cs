@@ -24,7 +24,8 @@ namespace AstraPeak
     /// <item>F9 — (alone only) the last item of the probe's bag back to you (into your hands, a backpack onto
     /// your back), with its data;</item>
     /// <item>F10 — PEAK's item list into <c>BepInEx/config/astra.peak.items.tsv</c>;</item>
-    /// <item>F11, held while you climb — (alone only) PEAK's helping hand pulls you to her right hand.</item>
+    /// <item>F11, held while you climb a wall — (alone only) PEAK's helping hand pulls you to her right hand,
+    /// only while it is above you within reach: a second at most, then not for 20 s.</item>
     /// </list>
     /// An edit of the config file is read again within two seconds (a grip tuned while she stands there).
     /// </summary>
@@ -111,16 +112,54 @@ namespace AstraPeak
         /// </summary>
         public void FixedFrame()
         {
-            if (!enabled.Value || !helping || !PeakWorld.Alone) return;
+            if (!enabled.Value || !helping)
+            {
+                helpSaid = null;
+                return;
+            }
+            if (!PeakWorld.Alone)
+            {
+                SayHelp("not alone in this run: no help");
+                return;
+            }
             var c = CharacterType.Static<object>("localCharacter");
             var d = Data.Get(c);
-            if (d == null || !IsClimbing.Get(d)) return;
+            if (d == null || !IsClimbing.Get(d))
+            {
+                SayHelp("you are not on a wall: no help (a rope or a vine is not one)");
+                return;
+            }
             var you = Center.Get(c);
-            var point = astra.TryBone("rightHand", out var at, out _) ? at : you + Vector3.up * 1.5f;
-            if (point.y < you.y + 0.1f) return; // a hand helps you UP, never down
+            // Only HER hand, above you and within reach (Nikita, 2026-12-11: a pull from nowhere, or from
+            // below, is a cheat), for HelpPull seconds, then not again for HelpRest.
+            if (!astra.TryBone("rightHand", out var point, out _) || point.y < you.y + 0.1f || (point - you).magnitude > HelpReach)
+            {
+                SayHelp("her hand is not above you within reach: no help");
+                return;
+            }
+            float now = Time.time;
+            if (now > helpUntil && now < helpUntil + HelpRest)
+            {
+                SayHelp("her hand rests after a pull: no help yet");
+                return;
+            }
+            if (now > helpUntil) helpUntil = now + HelpPull;
+            SayHelp("pulling you to her right hand");
             if (grabPoint == null) grabPoint = new GameObject("Astra's helping hand (probe)");
             grabPoint.transform.position = point;
-            Peak.Run(EnviroGrabM, Grabbing.Get(Refs.Get(c)), grabPoint, 70f);
+            if (!Peak.Run(EnviroGrabM, Grabbing.Get(Refs.Get(c)), grabPoint, 70f)) SayHelp("PEAK's EnviroGrab is not there: no help");
+        }
+
+        string helpSaid;
+        float helpUntil = -100f;
+        const float HelpPull = 1f, HelpRest = 20f, HelpReach = 2.5f;
+
+        // One line for each new state of the help key while it is held.
+        void SayHelp(string what)
+        {
+            if (what == helpSaid) return;
+            helpSaid = what;
+            log.LogInfo("[probe] help: " + what);
         }
 
         // The config file edited (a grip tuned while she stands there): read again, at most every 2 s.
@@ -246,6 +285,7 @@ namespace AstraPeak
             {
                 bag.Add(new KeyValuePair<ushort, object>(id, data));
                 log.LogInfo($"[probe] take: took item {id} from slot {slot} (data {(data == null ? "none" : data.GetType().Name)}); bag={bag.Count}");
+                ShowBag();
             }
             else log.LogInfo($"[probe] take: could not take slot {slot}");
         }
@@ -268,8 +308,24 @@ namespace AstraPeak
             {
                 bag.RemoveAt(bag.Count - 1);
                 log.LogInfo($"[probe] give: gave item {last.Key} into slot {slot}; bag={bag.Count}");
+                ShowBag();
             }
             else log.LogInfo($"[probe] give: no room for item {last.Key}");
+        }
+
+        // What the probe's bag holds, on her: its last backpack on her back, its last other item in her hand.
+        void ShowBag()
+        {
+            Component back = null, hand = null;
+            foreach (var entry in bag)
+            {
+                var prefab = PeakWorld.Prefab(entry.Key);
+                if (prefab == null) continue;
+                if (PeakWorld.IsBackpack(prefab)) back = prefab;
+                else hand = prefab;
+            }
+            looks.Back(back);
+            looks.Hand(hand);
         }
 
         void Dump()

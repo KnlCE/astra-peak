@@ -99,6 +99,42 @@ namespace AstraPeak
             return Vector3.Scale(root.InverseTransformPoint(world), root.localScale);
         }
 
+        /// <summary>The look's longest side, as one of its root's axes (x, y or z): the box around what is
+        /// drawn of it, in the root's own frame.</summary>
+        public static Vector3 LongSide(GameObject look)
+        {
+            var root = look.transform;
+            bool any = false;
+            var box = new Bounds();
+            foreach (var r in look.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled) continue;
+                var local = r is SkinnedMeshRenderer s ? s.localBounds : r.GetComponent<MeshFilter>()?.sharedMesh?.bounds;
+                if (local == null) continue;
+                var b = local.Value;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var p = root.InverseTransformPoint(r.transform.TransformPoint(corner));
+                    if (!any) { box = new Bounds(p, Vector3.zero); any = true; }
+                    else box.Encapsulate(p);
+                }
+            }
+            if (!any) return Vector3.up;
+            var size = Vector3.Scale(box.size, root.localScale);
+            return size.x >= size.y && size.x >= size.z ? Vector3.right : size.y >= size.z ? Vector3.up : Vector3.forward;
+        }
+
+        /// <summary>How the point a scout's hand holds a look by (its <c>Hand_R</c>, else <c>Hand_L</c>) is
+        /// turned in the look's root frame; identity without one. A scout's hand takes that point's turn, so
+        /// turning the look by its inverse puts every item into her hand the same way.</summary>
+        public static Quaternion HandTurn(GameObject look)
+        {
+            var root = look.transform;
+            var hand = Find(root, "Hand_R") ?? Find(root, "Hand_L");
+            return hand == null ? Quaternion.identity : Quaternion.Inverse(root.rotation) * hand.rotation;
+        }
+
         /// <summary>What of a look is drawn, by path (for the log: which parts she shows).</summary>
         public static string Drawn(GameObject look)
         {
