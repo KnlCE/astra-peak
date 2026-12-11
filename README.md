@@ -6,11 +6,19 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
 
 - she accompanies **your** scout (`Character.localCharacter`), never another player's;
 - she is **about as tall as your scout** (sized to it; `Astra.Scale` in the config overrides it);
-- she **walks the mountain** on its terrain, **waits at the foot of a wall** while you climb a wall,
-  a rope or a vine, and **leaps up to you** in a real arc once you stand on top, instead of
-  appearing out of nowhere;
-- she tells her animation set the raw fact `climbing`. An animation pack decides what that looks
-  like, so no code change is needed when one ships a climbing animation;
+- she **walks the mountain** on its terrain and **climbs after you along your own climb**: where your
+  hands were on the rock, a couple of metres below you, facing it, and over the top where you got off
+  (a short arc and a climb over the edge). Where there is no climb of yours to follow she waits at the
+  foot of the wall and **leaps up to you** in a real arc once you stand on top;
+- she tells her animation set the raw facts `climbing` and `climb_speed`. An animation pack decides
+  what that looks like, so no code change is needed when one ships a climbing animation;
+- **she carries things for you**, in a run you are alone in, when you ask her through Astra (below,
+  "What her AI can do"): she takes an item or your whole backpack (it weighs nothing on you then),
+  hands it back exactly as it was (food half eaten, a backpack with everything in it), and picks items
+  up from the ground. What she carries shows on her: a backpack on her back, the item she just took in
+  her hand;
+- her own moves for handing over, picking up and climbing over the edge (a game pack of CC0 clips,
+  `animpack/`), on whatever character she wears;
 - **PEAK's own climb, for her** (opt-in): switch capture on for PEAK in Astra (Parameters › Games),
   then climb. Each climb of 1.5 to 60 seconds (at most three per game run) is recorded from your scout
   — from a moment after you grab on, so the jump at the wall is not in it, and without your looking
@@ -29,7 +37,32 @@ games that have one.
 
 | name | type | meaning |
 |---|---|---|
-| `climbing` | bool | your scout is on a wall, a rope or a vine |
+| `climbing` | bool | she is on a wall, a rope or a vine (climbing after you) |
+| `climb_speed` | float | how fast she climbs, metres a second along your climb |
+
+Tokens (raised once): `take`, `give`, `pick_up` (her errands below), `climb_up` (over the edge at the top).
+
+## What her AI can do (Astra Link)
+
+With Link on for PEAK in Astra, her AI is told the run (the biome, the mountain's part, your stamina and
+afflictions, what you hold on to, your height, how many things she carries) and what happens (a hurt, a
+long fall, your death and revival, a campfire, the peak). Its tools:
+
+| tool | what | changes your run |
+|---|---|---|
+| `move` | climb with you, wait, or walk up to you | no |
+| `get_status` | your stamina and your two worst afflictions | no |
+| `player_items` | what is in your hands, pockets and on your back | no |
+| `bag_contents` | what she carries (four places) and what she does | no |
+| `take` | an item of yours (or your backpack) into her bag | yes |
+| `give` | an item from her bag back to you | yes |
+| `pick_up` | she goes for an item on the ground; `work_ended` says how it went | yes |
+| `stop_work` | she stops her errand and climbs with you again | no |
+
+The three that change your run work only when you ask, only in a run you are alone in (with a friend in
+it they refuse: `not_alone`), and only with "She may act in the game" switched on in Astra. Items are
+named as PEAK shows them; a poisonous mushroom goes by the harmless one's name, as in the game. Her bag
+lasts one run.
 
 ## Install with Astra
 
