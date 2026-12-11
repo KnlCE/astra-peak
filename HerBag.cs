@@ -23,6 +23,8 @@ namespace AstraPeak
             public ushort Number;
             public object Data;
             public string Id => Items.IdOf(Number);
+            /// <summary>The word her AI is told for it (<see cref="Items.Word(ushort)"/>).</summary>
+            public string Word => Items.Word(Number);
             public Component Prefab => PeakWorld.Prefab(Number);
         }
 
@@ -33,6 +35,9 @@ namespace AstraPeak
         public int Free => Places - things.Count;
         public IReadOnlyList<Thing> All => things;
 
+        /// <summary>Goes up at every change: what she shows of her bag follows it.</summary>
+        public int Version { get; private set; }
+
         /// <summary>A new scout: the bag is a new run's, empty. True when it was emptied now.</summary>
         public bool Check(object scout)
         {
@@ -40,6 +45,7 @@ namespace AstraPeak
             forScout = scout;
             bool had = things.Count > 0;
             things.Clear();
+            Version++;
             return had;
         }
 
@@ -47,20 +53,28 @@ namespace AstraPeak
         {
             if (things.Count >= Places) return false;
             things.Add(new Thing { Number = number, Data = data });
+            Version++;
             return true;
         }
 
-        /// <summary>The first thing of this number in her bag, or -1.</summary>
-        public int IndexOf(ushort number)
+        /// <summary>The last thing her AI names by <paramref name="word"/> (null: the last thing she took), or -1.</summary>
+        public int Find(string word)
         {
-            for (int i = 0; i < things.Count; i++)
-                if (things[i].Number == number) return i;
+            for (int i = things.Count - 1; i >= 0; i--)
+                if (word == null || things[i].Word == word) return i;
             return -1;
         }
 
+        /// <summary>She carries a backpack (yours): her back holds one, never two.</summary>
+        public bool HasBackpack => CarriedBackpack() != null;
+
         public Thing At(int index) => things[index];
 
-        public void RemoveAt(int index) => things.RemoveAt(index);
+        public void RemoveAt(int index)
+        {
+            things.RemoveAt(index);
+            Version++;
+        }
 
         /// <summary>The backpack she wears: yours, if she carries yours, else none (her own plain one
         /// is <see cref="HerLooks"/>' business).</summary>

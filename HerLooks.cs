@@ -61,9 +61,51 @@ namespace AstraPeak
 
         public void Back(Component prefab) => Show(ref back, ref backOf, ref backAnchor, ref backBase, prefab, BackBone, backGrip, backTurn, backScale, true, "Astra's back: ");
 
+        /// <summary>How long an item she just took or picked up stays in her hand before it goes into her bag, seconds.</summary>
+        public const float FlashFor = 3f;
+
+        float flashUntil;
+        int bagSeen = -1;
+        Component plainBackpack;
+
+        /// <summary>
+        /// Her back as her bag says: your backpack while she carries it, else PEAK's plain one while her bag
+        /// holds anything (where else would she keep it), else nothing. Looked at when the bag changed, so the
+        /// probe's own keys are left alone between changes.
+        /// </summary>
+        public void Sync(HerBag bag)
+        {
+            if (bag.Version == bagSeen) return;
+            bagSeen = bag.Version;
+            Back(bag.CarriedBackpack() ?? (bag.Count > 0 ? PlainBackpack() : null));
+        }
+
+        /// <summary>An item in her right hand for <see cref="FlashFor"/> seconds: the one she just took or
+        /// picked up, on its way into her bag. A backpack goes onto her back instead (<see cref="Sync"/>).</summary>
+        public void Flash(Component prefab)
+        {
+            if (prefab == null || PeakWorld.IsBackpack(prefab)) return;
+            Hand(prefab);
+            flashUntil = Time.time + FlashFor;
+        }
+
+        Component PlainBackpack()
+        {
+            if (plainBackpack != null) return plainBackpack;
+            foreach (var entry in PeakWorld.Database())
+                if (PeakWorld.IsBackpack(entry.Value) && Items.IdOf(entry.Value) == "backpack")
+                    return plainBackpack = entry.Value;
+            return null;
+        }
+
         /// <summary>Every frame: the grips as the config says now.</summary>
         public void Frame()
         {
+            if (flashUntil > 0 && Time.time > flashUntil)
+            {
+                flashUntil = 0;
+                Hand(null);
+            }
             if (hand != null && hand.Item != null) handBase = Along(handLong);
             Grip(hand, handAnchor, handBase, handGrip, handTurn, handScale);
             Grip(back, backAnchor, backBase, backGrip, backTurn, backScale);

@@ -45,7 +45,7 @@ namespace AstraPeak
             astra.Defaults.TeleportDistance = 60f;
             astra.Defaults.FollowStart = 4f;
             astra.UsePlayer(_ => PeakPlayer.Locate());
-            brain = new MountainBrain(orders, trails, Config);
+            brain = new MountainBrain(orders, work, trails, Config);
             astra.UseBrain(brain);
             // Her own climb (MountainBrain on your trail): climbing while she is on the rock, and how fast.
             astra.OnFrame(f =>
@@ -62,13 +62,14 @@ namespace AstraPeak
             // runs in this plugin's own Update, so it reads the run even while she is not drawn.
             // Astra Link: what her AI may do here and what it is told (astra-gi.toml [integration.link]).
             // Nothing runs unless Astra started PEAK with Link on for it.
-            link = new PeakLink(astra, orders, bag, Logger);
+            link = new PeakLink(astra, orders, bag, work, looks, () => brain.Climbing, Logger);
             probe = new Probe(astra, looks, Config, Logger);
             Logger.LogInfo("Astra will climb PEAK with you");
         }
 
         readonly Orders orders = new Orders();
         readonly HerBag bag = new HerBag();
+        readonly HerWork work = new HerWork();
         readonly ClimbTrail trails = new ClimbTrail();
         MountainBrain brain;
         object scout;
@@ -84,8 +85,9 @@ namespace AstraPeak
                 scout = now;
                 trails.Clear(); // a new scout (a new run): your old climbs are another mountain's
             }
-            bag.Check(now);
+            if (bag.Check(now)) work.Clear(); // a new run: her bag and her errand are the old one's
             if (now != null) trails.Frame();
+            looks?.Sync(bag);
             looks?.Frame();
             probe?.Frame();
         }

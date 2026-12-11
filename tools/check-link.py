@@ -13,7 +13,8 @@ tools/schemalite.py):
   - at most 16 tools (24 with a game tool), each description fits beside Astra's prefix, a stops tool
     when there is a game tool, every stops tool low;
   - the words PeakLink.cs and PeakPlayer.cs say are exactly the schemas' enums (a word in one place only
-    would be bad_result at the daemon).
+    would be bad_result at the daemon), and the item words are one list in tools/told-items.txt, ItemWords.cs
+    and every schema that names an item.
 Exit 0 when everything passes, 1 otherwise.
 """
 import json
@@ -147,6 +148,37 @@ bag = load_json(os.path.join(ROOT, "astra", "tools", "bag_contents.result.json")
 check(sorted(bag["task"]["enum"]) == tasks, "PeakLink.Task's words are bag_contents' task enum")
 stop = load_json(os.path.join(ROOT, "astra", "tools", "stop_work.result.json"))["properties"]
 check(sorted(stop["was"]["enum"]) == sorted(["nothing"] + [t for t in tasks if t != "following"]), "stop_work's was enum is nothing + PeakLink.Task's words but following")
+
+# The items: one list (tools/make-items.py) in the C# and in every schema; "other" only where she tells.
+items = [w for w in open(os.path.join(ROOT, "tools", "told-items.txt"), encoding="utf-8").read().split() if w]
+cs_items = re.findall(r'^\s*"([a-z0-9_]+)",\s*$', src("ItemWords.cs"), re.M)
+check(cs_items == items, "ItemWords.cs holds exactly tools/told-items.txt")
+check(len(items) == len(set(items)) and "other" not in items and "none" not in items, "the item words are unique and neither 'other' nor 'none'")
+told = items + ["other"]
+
+
+def props(rel):
+    return load_json(os.path.join(ROOT, "astra", rel))["properties"]
+
+
+for tool in ("take", "give", "pick_up"):
+    check(props(f"tools/{tool}.json")["item"]["enum"] == items, f"{tool}'s item enum is the item list")
+    check(props(f"tools/{tool}.result.json")["item"]["enum"] == told, f"{tool}'s result item enum is the item list and other")
+for key in ("hands", "pocket_1", "pocket_2", "pocket_3", "back"):
+    check(props("tools/player_items.result.json")[key]["enum"] == ["none"] + told, f"player_items' {key} enum is none, the item list and other")
+for n in range(1, 5):
+    check(bag[f"item_{n}"]["enum"] == told, f"bag_contents' item_{n} enum is the item list and other")
+places = sorted(set(re.findall(r'"(hands|pocket|back)"', link_src)))
+check(places == sorted(props("tools/take.result.json")["from"]["enum"]) == sorted(props("tools/give.result.json")["to"]["enum"]),
+      f"PeakLink's places {places} are take's from and give's to enums")
+ended = props("events/work_ended.json")["reason"]["enum"]
+said_ended = set(re.findall(r'EndWork\("([a-z_]+)"', link_src))
+check(said_ended <= set(ended), f"every reason PeakLink.EndWork says is work_ended's ({sorted(said_ended - set(ended))} not)")
+game_tools = [t["name"] for t in tools_decl if t.get("danger") == "game"]
+check(all(re.search(r'\.Tool\("%s", a => Game\(' % name, link_src) for name in game_tools),
+      f"every game tool {game_tools} runs through PeakLink.Game (alone, acts, drawn)")
+check(any(e["name"] == "work_ended" and not e.get("speaks") for e in link.get("events", [])) if game_tools else True,
+      "work_ended is declared, without speaks")
 
 print()
 if failures:

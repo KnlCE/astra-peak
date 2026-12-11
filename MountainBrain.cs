@@ -15,7 +15,9 @@ namespace AstraPeak
     /// the air above where she can walk), she waits where she stands, under gravity, looking at you;</item>
     /// <item>when you stand again higher (or lower) than she can walk, she LEAPS to a spot beside you:
     /// a real arc, airborne the whole way, so her animation set plays a jump, not a teleport. With no
-    /// ground beside you, she waits instead of landing in you.</item>
+    /// ground beside you, she waits instead of landing in you;</item>
+    /// <item>sent for an item on the ground (<see cref="HerWork"/>), she walks to it, hopping over what is
+    /// in the way, and stands by it until it is picked up.</item>
     /// </list>
     /// Only raw facts reach her animation set (her motion, <c>airborne</c>, <c>climbing</c>); what they
     /// look like is the set's business.
@@ -37,6 +39,7 @@ namespace AstraPeak
         const float BoardReach = 5f, BoardHeight = 3f;
 
         readonly Orders orders;
+        readonly HerWork work;
         readonly ClimbTrail trails;
         readonly ConfigEntry<float> handHeight, wallGap, behind, climbSpeed;
         Vector3 from, to;
@@ -54,9 +57,10 @@ namespace AstraPeak
         /// <summary>How fast she climbs now, metres a second along the trail (<c>climb_speed</c>).</summary>
         public float ClimbSpeed { get; private set; }
 
-        public MountainBrain(Orders orders, ClimbTrail trails, ConfigFile config)
+        public MountainBrain(Orders orders, HerWork work, ClimbTrail trails, ConfigFile config)
         {
             this.orders = orders;
+            this.work = work;
             this.trails = trails;
             handHeight = config.Bind("Climb", "HandHeight", 1.0f, "Where her hands are on the rock above her feet while she climbs, as a share of her height.");
             wallGap = config.Bind("Climb", "WallGap", 0.3f, "How far her body keeps off the rock while she climbs, metres.");
@@ -83,6 +87,12 @@ namespace AstraPeak
             var player = f.Player.Value;
             if (player.Height > 0) herHeight = player.Height * 0.95f; // she is sized to 0.95 of your scout
             ClimbSpeed = 0;
+            // Sent for an item: she goes for it before anything but a climb she is already on.
+            if (on == null && work.Active)
+            {
+                Fetch(f);
+                return;
+            }
             // On your climb she finishes it (or leaves it when you fall): no order takes her off the rock.
             if (on != null || (PeakPlayer.Climbing && orders.Current != Orders.Mode.Stay && Board(her)))
             {
@@ -308,6 +318,48 @@ namespace AstraPeak
             her.Airborne = false;
             Face(her, dir, f.DeltaTime);
             return false;
+        }
+
+        /// <summary>A frame of going for an item: a step toward it, a hop over what is in the way, or standing by
+        /// it once within reach (<see cref="HerWork.Arrived"/>) until it is picked up.</summary>
+        void Fetch(FrameContext f)
+        {
+            var her = f.Her;
+            var target = work.TargetAt;
+            var to = target - her.Position;
+            float rise = to.y;
+            to.y = 0;
+            float dist = to.magnitude;
+            if (work.Arrived || (dist <= HerWork.PickDistance && Mathf.Abs(rise) <= 1.5f))
+            {
+                work.Arrived = true;
+                f.Hold(target);
+                return;
+            }
+            if (work.Blocked)
+            {
+                f.Hold(target);
+                return;
+            }
+            var dir = to / Mathf.Max(dist, 1e-4f);
+            float step = Mathf.Min(dist - HerWork.PickDistance + 0.05f, WalkSpeed * f.DeltaTime);
+            bool wall = f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
+                        f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _);
+            if (!wall && Mathf.Abs(rise) <= LeapHeight && f.GroundBelow(her.Position + dir * step + Vector3.up, 2.5f, out var hit))
+            {
+                her.Position = hit.point;
+                her.Airborne = false;
+                Face(her, dir, f.DeltaTime);
+                return;
+            }
+            // A rock, a bush, a drop or a step up in the way: a hop to beside the item, as she leaps after you.
+            if (dist < LeapReach && f.TrySpotNear(target, -dir, HerWork.PickDistance * 0.7f, out var spot))
+            {
+                Leap(her, spot);
+                return;
+            }
+            work.Blocked = true;
+            f.Hold(target);
         }
 
         static void Face(Her her, Vector3 toward, float dt)

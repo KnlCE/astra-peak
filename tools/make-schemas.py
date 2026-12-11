@@ -22,7 +22,15 @@ BIOMES = ["shore", "tropics", "roots", "alpine", "mesa", "volcano", "peak", "swa
           "grasslands", "ocean", "skyblock", "hell", "unknown"]
 CLIMBING = ["none", "wall", "rope", "vine"]
 MOVES = ["follow", "stay", "come"]
-TASKS = ["following", "waiting", "coming"]
+TASKS = ["following", "waiting", "coming", "fetching"]
+# PEAK's items by their shown names, the 62 commonest (tools/told-items.txt, tools/make-items.py; Items.Word).
+# What her AI may name is ITEMS; what it may be told is ITEMS and "other" (any item not told).
+with open(os.path.join(ROOT, "tools", "told-items.txt"), encoding="utf-8") as f:
+    ITEMS = [w for w in f.read().split() if w]
+TOLD = ITEMS + ["other"]
+PLACES = ["hands", "pocket", "back"]
+# How her errand ended (work_ended): the spec's closed list, the words PeakLink.EndWork says.
+ENDED = ["done", "bag_full", "nothing_left", "too_far", "stopped", "failed"]
 
 
 def obj(props, required=(), **extra):
@@ -96,17 +104,58 @@ files = {
         "climbing": enum(CLIMBING),
     }, ["stamina_pct", "stamina_max_pct", "worst_affliction", "passed_out", "climbing"]),
 
+    "tools/player_items.json": obj({}),
+    "tools/player_items.result.json": obj({
+        "hands": enum(["none"] + TOLD, "What the player holds in their hands (it is also in one of their pockets)"),
+        "pocket_1": enum(["none"] + TOLD),
+        "pocket_2": enum(["none"] + TOLD),
+        "pocket_3": enum(["none"] + TOLD),
+        "back": enum(["none"] + TOLD, "What the player wears on their back: a backpack, with what is in it"),
+    }, ["hands", "pocket_1", "pocket_2", "pocket_3", "back"]),
+
     "tools/bag_contents.json": obj({}),
     "tools/bag_contents.result.json": obj({
         "count": integer(0, 4, "How many things you carry for the player"),
         "free": integer(0, 4, "How many more you can carry"),
         "task": enum(TASKS, "What you are doing for the player"),
+        "item_1": enum(TOLD, "The first thing in your bag"),
+        "item_2": enum(TOLD),
+        "item_3": enum(TOLD),
+        "item_4": enum(TOLD),
     }, ["count", "free", "task"]),
+
+    "tools/take.json": obj({
+        "item": enum(ITEMS, "What to take from the player; if not said, what is in their hands, else the backpack on their back"),
+    }),
+    "tools/take.result.json": obj({
+        "item": enum(TOLD, "What you took into your bag"),
+        "from": enum(PLACES, "Where the player had it"),
+        "in_bag": integer(0, 4, "How many things you carry now"),
+        "free": integer(0, 4, "How many more you can carry"),
+    }, ["item", "from", "in_bag", "free"]),
+
+    "tools/give.json": obj({
+        "item": enum(ITEMS, "What to hand the player from your bag; if not said, the last thing you took"),
+    }),
+    "tools/give.result.json": obj({
+        "item": enum(TOLD, "What you handed over"),
+        "to": enum(PLACES, "Where it went: the player's hands, a pocket (while they climb), their back"),
+        "left_in_bag": integer(0, 4, "How many things you still carry"),
+    }, ["item", "to", "left_in_bag"]),
+
+    "tools/pick_up.json": obj({
+        "item": enum(ITEMS, "What to pick up from the ground; if not said, the nearest item"),
+    }),
+    "tools/pick_up.result.json": obj({
+        "started": boolean("You set off for it; work_ended says how it went"),
+        "item": enum(TOLD, "What you go for"),
+        "distance_m": number(0, 100, "How far it lies from you"),
+    }, ["started", "item", "distance_m"]),
 
     "tools/stop_work.json": obj({}),
     "tools/stop_work.result.json": obj({
         "stopped": boolean(),
-        "was": enum(["nothing", "waiting", "coming"]),
+        "was": enum(["nothing"] + [t for t in TASKS if t != "following"]),
     }, ["stopped", "was"]),
 
     "events/session_started.json": obj({}),
@@ -121,6 +170,10 @@ files = {
     "events/player_fell.json": obj({
         "height_m": number(0, 10000, "How far the player fell"),
     }, ["height_m"]),
+    "events/work_ended.json": obj({
+        "reason": enum(ENDED, "How your errand for the player (picking an item up) ended"),
+        "progress": integer(0, 1, "1 when you got the item"),
+    }, ["reason", "progress"]),
     "events/goal_reached.json": obj({
         "goal": enum(["campfire", "peak"], "A campfire (the next part of the mountain) or the peak"),
         "biome": enum(BIOMES, "The biome of the part the run is in now"),

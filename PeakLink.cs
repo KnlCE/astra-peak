@@ -14,9 +14,13 @@ namespace AstraPeak
     /// <para><b>Off unless Astra turns it on.</b> The foundation connects only when Astra started PEAK with a
     /// link file for this integration, and Astra grants only what you switched on for the game. Without it
     /// nothing here runs (<see cref="GameLink"/>).</para>
-    /// <para><b>What she may change, only alone.</b> Her tools here move HER or read your scout; none
-    /// changes your run. Everything told to the AI is facts — names from the schemas' enums, numbers,
-    /// booleans — never text from the game or from another player.</para>
+    /// <para><b>What she may change, only alone.</b> Most of her tools move HER or read your scout. Three change
+    /// your run (<c>danger = "game"</c>): <c>take</c> and <c>give</c> move an item between your pockets and her
+    /// bag (<see cref="HerBag"/>), <c>pick_up</c> sends her for an item on the ground. They run only when you
+    /// asked, in a run you are alone in, with "She may act in the game" on (link-v1.md §5 "Actions in the
+    /// game"), and her errand ends the moment any of that stops holding. Everything told to the AI is facts —
+    /// words from the schemas' enums, numbers, booleans — never text from the game or from another
+    /// player.</para>
     /// </summary>
     sealed class PeakLink
     {
@@ -44,9 +48,21 @@ namespace AstraPeak
 
         enum State { Out, Alive, Dead }
 
+        /// <summary>She hands an item over, or takes one, from this close to you: flat metres, and up or down.</summary>
+        const float HandReach = 6f, HandRise = 3.5f;
+        /// <summary>She goes for an item on the ground this far from her at most (flat metres), this much up or
+        /// down, and never further than <see cref="FetchFromYou"/> from you.</summary>
+        const float FetchReach = 15f, FetchRise = 3f, FetchFromYou = 25f;
+        /// <summary>A named item further than she may go, but within this, is too far rather than not there.</summary>
+        const float SeenReach = 40f;
+
         readonly GameLink link;
+        readonly Cues cues;
         readonly Orders orders;
         readonly HerBag bag;
+        readonly HerWork work;
+        readonly HerLooks looks;
+        readonly System.Func<bool> herClimbing;
         readonly ManualLogSource log;
 
         State state = State.Out;
@@ -61,15 +77,23 @@ namespace AstraPeak
         string lastContext;
         readonly HashSet<string> warnedStep = new HashSet<string>();
 
-        public PeakLink(GameIntegration astra, Orders orders, HerBag bag, ManualLogSource log)
+        public PeakLink(GameIntegration astra, Orders orders, HerBag bag, HerWork work, HerLooks looks, System.Func<bool> herClimbing, ManualLogSource log)
         {
             link = astra.Link;
+            cues = astra.Cues;
             this.orders = orders;
             this.bag = bag;
+            this.work = work;
+            this.looks = looks;
+            this.herClimbing = herClimbing;
             this.log = log;
             link.Tool("move", a => Her(() => Move(a.Str("to"))))
                 .Tool("get_status", _ => InWorld(Status))
+                .Tool("player_items", _ => InWorld(PlayerItems))
                 .Tool("bag_contents", _ => InWorld(BagContents))
+                .Tool("take", a => Game(() => Take(a.Str("item"))))
+                .Tool("give", a => Game(() => Give(a.Str("item"))))
+                .Tool("pick_up", a => Game(() => PickUp(a.Str("item"))))
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
@@ -82,6 +106,8 @@ namespace AstraPeak
             };
             link.Ended += why =>
             {
+                // Work never outlives its permission; with the session gone there is nobody to tell.
+                if (work.Active) EndWork("stopped", tell: false);
                 orders.Reset();
                 log.LogInfo($"Astra Link for PEAK ended ({why})");
             };
@@ -108,6 +134,21 @@ namespace AstraPeak
         /// <summary>A tool that reads your scout: only while you are on the mountain.</summary>
         static LinkResult InWorld(System.Func<LinkResult> act) => Playing() ?? act();
 
+        /// <summary>
+        /// A <c>danger = "game"</c> tool: it changes your run (your pockets, the items on the mountain). Only
+        /// while you are on the mountain, alone in the run (link-v1.md §5: Astra checks it too, and the game
+        /// holds the line itself), with "She may act in the game" granted, and with her drawn beside you.
+        /// </summary>
+        LinkResult Game(System.Func<LinkResult> act)
+        {
+            var refused = Playing();
+            if (refused != null) return refused;
+            if (!PeakWorld.Alone) return LinkResult.Refuse(LinkRefusal.NotAlone);
+            if (!link.Acts) return LinkResult.Refuse(LinkRefusal.Busy);
+            if (!AstraSdk.Drawn || !orders.HerPlaced) return LinkResult.Refuse(LinkRefusal.NotHolding);
+            return act();
+        }
+
         /// <summary>Null while you are on the mountain, alive; else the refusal that says why not.</summary>
         static LinkResult Playing()
         {
@@ -124,6 +165,8 @@ namespace AstraPeak
         LinkResult Move(string to)
         {
             if (to != "follow" && to != "stay" && to != "come") return LinkResult.Refuse(LinkRefusal.BadArgs);
+            // A new ask replaces her errand; this call's result says what she does now.
+            if (work.Active) EndWork("stopped", tell: false);
             var d = new LinkData().Set("doing", to);
             switch (to)
             {
@@ -143,25 +186,222 @@ namespace AstraPeak
             return LinkResult.Done(d);
         }
 
-        /// <summary>What she carries for you (<see cref="HerBag"/>) and what she does.</summary>
-        LinkResult BagContents() => LinkResult.Done(new LinkData()
-            .Set("count", bag.Count)
-            .Set("free", bag.Free)
-            .Set("task", Task));
+        /// <summary>What she carries for you (<see cref="HerBag"/>), each thing by its word, and what she does.</summary>
+        LinkResult BagContents()
+        {
+            var d = new LinkData()
+                .Set("count", bag.Count)
+                .Set("free", bag.Free)
+                .Set("task", Task);
+            for (int i = 0; i < bag.Count; i++) d.Set("item_" + (i + 1), bag.At(i).Word);
+            return LinkResult.Done(d);
+        }
+
+        /// <summary>What you carry: each pocket's item, your back's, and the one in your hands, by their words.</summary>
+        static LinkResult PlayerItems()
+        {
+            var d = new LinkData();
+            for (byte s = 0; s < Inventory.BackSlot; s++) d.Set("pocket_" + (s + 1), WordIn(s));
+            d.Set("back", WordIn(Inventory.BackSlot));
+            int hands = Inventory.Selected;
+            d.Set("hands", hands >= 0 ? WordIn((byte)hands) : "none");
+            return LinkResult.Done(d);
+        }
+
+        static string WordIn(byte slot) => Inventory.Peek(slot, out var prefab, out _) ? Items.Word(prefab) : "none";
+
+        /// <summary>
+        /// <c>take</c>: an item of yours into her bag, with its data (what is left of food, a rope's length, what
+        /// is in a backpack), the way PEAK takes eaten food out of your pockets. The one her AI names (from your
+        /// hands first, then your pockets, then your back); unnamed, the one in your hands, else the backpack on
+        /// your back. What she carries weighs nothing on you.
+        /// </summary>
+        LinkResult Take(string word)
+        {
+            int slot = Yours(word);
+            if (slot < 0 || !Inventory.Peek((byte)slot, out var prefab, out _)) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            if (bag.Free == 0) return LinkResult.Refuse(LinkRefusal.BagFull);
+            bool backpack = PeakWorld.IsBackpack(prefab);
+            if (backpack && bag.HasBackpack) return LinkResult.Refuse(LinkRefusal.LimitReached); // her back holds one
+            if (!NearYou()) return LinkResult.Refuse(LinkRefusal.TooFar);
+            string from = slot == Inventory.Selected ? "hands" : slot == Inventory.BackSlot ? "back" : "pocket";
+            if (!Inventory.Take((byte)slot, out var number, out var data)) return LinkResult.Refuse(LinkRefusal.Failed);
+            bag.Add(number, data);
+            looks?.Flash(prefab);
+            cues.Trigger("take");
+            log.LogInfo($"Astra Link for PEAK: she took {Items.IdOf(prefab)} from your {from}; her bag {bag.Count}/{HerBag.Places}");
+            return LinkResult.Done(new LinkData()
+                .Set("item", Items.Word(prefab))
+                .Set("from", from)
+                .Set("in_bag", bag.Count)
+                .Set("free", bag.Free));
+        }
+
+        /// <summary>Your slot holding what her AI names (hands, pockets, back), or -1. Unnamed: your hands, else your back.</summary>
+        static int Yours(string word)
+        {
+            int hands = Inventory.Selected;
+            if (word == null)
+            {
+                if (hands >= 0 && Inventory.Peek((byte)hands, out _, out _)) return hands;
+                return Inventory.Peek(Inventory.BackSlot, out _, out _) ? Inventory.BackSlot : -1;
+            }
+            if (hands >= 0 && Inventory.Peek((byte)hands, out var held, out _) && Items.Is(held, word)) return hands;
+            for (byte s = 0; s <= Inventory.BackSlot; s++)
+                if (Inventory.Peek(s, out var prefab, out _) && Items.Is(prefab, word)) return s;
+            return -1;
+        }
+
+        /// <summary>
+        /// <c>give</c>: a thing from her bag back to you, with its data, the way PEAK puts a picked-up item in
+        /// your pockets (into your hands unless you are climbing; a backpack onto your back). The last one her AI
+        /// names; unnamed, the last thing she took.
+        /// </summary>
+        LinkResult Give(string word)
+        {
+            int i = bag.Find(word);
+            if (i < 0) return LinkResult.Refuse(LinkRefusal.UnknownTarget);
+            var thing = bag.At(i);
+            var prefab = thing.Prefab;
+            if (prefab == null) return LinkResult.Refuse(LinkRefusal.Failed);
+            if (!Inventory.HasRoomFor(prefab)) return LinkResult.Refuse(LinkRefusal.LimitReached); // your pockets are full
+            if (!NearYou()) return LinkResult.Refuse(LinkRefusal.TooFar);
+            int slot = Inventory.Give(thing.Number, thing.Data, toHands: true);
+            if (slot < 0) return LinkResult.Refuse(LinkRefusal.LimitReached);
+            bag.RemoveAt(i);
+            cues.Trigger("give");
+            string to = slot == Inventory.BackSlot ? "back" : slot == Inventory.Selected ? "hands" : "pocket";
+            log.LogInfo($"Astra Link for PEAK: she gave you {thing.Id} into your {to}; her bag {bag.Count}/{HerBag.Places}");
+            return LinkResult.Done(new LinkData()
+                .Set("item", thing.Word)
+                .Set("to", to)
+                .Set("left_in_bag", bag.Count));
+        }
+
+        /// <summary>
+        /// <c>pick_up</c>: she goes for an item on the ground — the nearest of what her AI names, else the nearest
+        /// of any — and puts it into her bag through the game, as you would pick it up. It answers as soon as she
+        /// sets off; <c>work_ended</c> says how it went.
+        /// </summary>
+        LinkResult PickUp(string word)
+        {
+            if (herClimbing()) return LinkResult.Refuse(LinkRefusal.Busy); // on the rock: her hands are taken
+            if (bag.Free == 0) return LinkResult.Refuse(LinkRefusal.BagFull);
+            var her = orders.HerPosition;
+            var item = Nearest(word, her, FetchReach, FetchRise, out _);
+            if (item == null)
+            {
+                Nearest(word, her, SeenReach, 50f, out bool seen);
+                return LinkResult.Refuse(seen ? LinkRefusal.TooFar : LinkRefusal.UnknownTarget);
+            }
+            var picked = PeakWorld.PickedAs(item);
+            if (PeakWorld.IsBackpack(picked) && bag.HasBackpack) return LinkResult.Refuse(LinkRefusal.LimitReached);
+            orders.Follow(); // a "stay" before it: when she has it, she follows you again
+            work.Fetch(item);
+            log.LogInfo($"Astra Link for PEAK: she goes for {Items.IdOf(picked)}, {Flat(item.transform.position - her):0.0} m away");
+            return LinkResult.Done(new LinkData()
+                .Set("started", true)
+                .Set("item", Items.Word(picked))
+                .Set("distance_m", Round1(Flat(item.transform.position - her))));
+        }
+
+        /// <summary>The nearest item on the ground her AI names (null: any) within <paramref name="reach"/> flat
+        /// metres of her and <paramref name="rise"/> up or down, and within <see cref="FetchFromYou"/> of you.
+        /// <paramref name="any"/>: one was there at all (outside those limits too).</summary>
+        static Component Nearest(string word, Vector3 her, float reach, float rise, out bool any)
+        {
+            any = false;
+            Component best = null;
+            float bestD = float.MaxValue;
+            var you = PeakPlayer.Center;
+            foreach (var item in PeakWorld.GroundItems(her, reach + rise))
+            {
+                if (!Items.Is(PeakWorld.PickedAs(item), word)) continue;
+                any = true;
+                var gap = item.transform.position - her;
+                float d = Flat(gap);
+                if (d > reach || Mathf.Abs(gap.y) > rise || Flat(item.transform.position - you) > FetchFromYou) continue;
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = item;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>She stands close enough to you to hand an item over.</summary>
+        bool NearYou()
+        {
+            var gap = PeakPlayer.Center - orders.HerPosition;
+            return Flat(gap) <= HandReach && Mathf.Abs(gap.y) <= HandRise;
+        }
+
+        static float Flat(Vector3 v) => new Vector3(v.x, 0, v.z).magnitude;
+
+        /// <summary>Every frame of her errand: the item picked up once she stands by it, or the errand ended
+        /// (the item gone, no way to it, out of time).</summary>
+        void WorkFrame()
+        {
+            if (!work.Active)
+            {
+                if (work.Arrived || work.Blocked) work.Clear(); // the item left the run under her
+                return;
+            }
+            var item = work.Target;
+            if (PeakWorld.StateOf(item) != 0)
+            {
+                EndWork("nothing_left"); // somebody else's now, or gone
+                return;
+            }
+            if (work.Blocked || work.Expired)
+            {
+                EndWork("too_far");
+                return;
+            }
+            if (!work.Arrived) return;
+            if (bag.Free == 0)
+            {
+                EndWork("bag_full");
+                return;
+            }
+            var picked = PeakWorld.PickedAs(item);
+            ushort number = PeakWorld.IdOf(picked);
+            var data = PeakWorld.DataOf(item);
+            // PEAK's own pickup: the item into the pockets with its data, then out of the run through the network
+            // (the host's to do; alone, that is you).
+            if (!PeakWorld.DestroyNetworked(item.gameObject))
+            {
+                EndWork("failed");
+                return;
+            }
+            bag.Add(number, data);
+            looks?.Flash(picked);
+            cues.Trigger("pick_up");
+            EndWork("done", progress: 1);
+        }
+
+        /// <summary>Her errand is over: Astra hears why (<c>work_ended</c>) unless the call that ended it says so itself.</summary>
+        void EndWork(string reason, bool tell = true, int progress = 0)
+        {
+            var what = work.Target != null ? Items.IdOf(PeakWorld.PickedAs(work.Target)) : "an item";
+            work.Clear();
+            log.LogInfo($"Astra Link for PEAK: her errand for {what} ended: {reason}");
+            if (tell) link.Event("work_ended", new LinkData().Set("reason", reason).Set("progress", progress));
+        }
 
         /// <summary>What she is doing for you (the results' <c>task</c> / <c>was</c>).</summary>
-        string Task => orders.Current == Orders.Mode.Come ? "coming" : orders.Current == Orders.Mode.Stay ? "waiting" : "following";
+        string Task => work.Active ? "fetching" : orders.Current == Orders.Mode.Come ? "coming" : orders.Current == Orders.Mode.Stay ? "waiting" : "following";
 
-        /// <summary>End what she does for you: she follows as usual. Her own work (stage 2: picking an item
-        /// up, handing one over) ends here too.</summary>
+        /// <summary>End what she does for you: her errand, a wait, a walk up to you; she follows as usual.
+        /// Asked (the stops tool), its result says it; for any other reason (a lost permission, the session's
+        /// end) her errand's end is a <c>work_ended</c>.</summary>
         LinkResult StopWork(string why)
         {
             string task = Task;
-            if (orders.Current != Orders.Mode.Follow)
-            {
-                orders.Follow();
-                log.LogInfo($"Astra Link for PEAK: she stopped {task} ({why})");
-            }
+            if (work.Active) EndWork("stopped", tell: why != "asked");
+            if (orders.Current != Orders.Mode.Follow) orders.Follow();
+            if (task != "following") log.LogInfo($"Astra Link for PEAK: she stopped {task} ({why})");
             return LinkResult.Done(new LinkData().Set("stopped", true).Set("was", task == "following" ? "nothing" : task));
         }
 
@@ -265,9 +505,12 @@ namespace AstraPeak
             }
             // Quiet: she does not speak on her own in the airport, a loading screen or the pause menu.
             link.Quiet(state == State.Out || PeakWorld.Paused);
+            // Work never outlives its permission: another player in the run, your death, the mountain left.
+            if (work.Active && (state != State.Alive || !PeakWorld.Alone)) EndWork("stopped");
             if (state != State.Alive) return;
             try
             {
+                WorkFrame();
                 Fell();
                 Hurt();
                 Goals();
@@ -288,6 +531,7 @@ namespace AstraPeak
         void Begin()
         {
             orders.Reset();
+            work.Clear();
             Settle();
             lastContext = null;
             nextContext = Time.unscaledTime + 2f;

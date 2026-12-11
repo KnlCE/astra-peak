@@ -15,7 +15,8 @@
       "enum": [
         "nothing",
         "waiting",
-        "coming"
+        "coming",
+        "fetching"
       ]
     }
   }

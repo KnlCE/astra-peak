@@ -46,15 +46,50 @@ result = "astra/tools/get_status.result.json"
 danger = "low"
 
 [[integration.link.tools]]
+name = "player_items"
+description = "What the player carries: the item in their hands, each of their three pockets, their backpack"
+params = "astra/tools/player_items.json"
+result = "astra/tools/player_items.result.json"
+danger = "low"
+
+[[integration.link.tools]]
 name = "bag_contents"
-description = "How many things you carry for the player, and what you are doing for them"
+description = "What you carry in your own bag for the player (four places), and what you are doing for them"
 params = "astra/tools/bag_contents.json"
 result = "astra/tools/bag_contents.result.json"
 danger = "low"
 
+# Her bag and her errands (link-v1.md §5 "Actions in the game"). take, give and pick_up change the player's
+# run: danger = "game", only when the player asks, only in a run they are alone in, never behind a card.
+# They act on her (she stands by the player, she walks to the item): companion = true.
+[[integration.link.tools]]
+name = "take"
+description = "Take an item from the player into your bag (it weighs nothing on them then): the one named, else what is in their hands, else their backpack"
+params = "astra/tools/take.json"
+result = "astra/tools/take.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "give"
+description = "Hand the player an item from your bag: the one named, else the last one you took"
+params = "astra/tools/give.json"
+result = "astra/tools/give.result.json"
+danger = "game"
+companion = true
+
+[[integration.link.tools]]
+name = "pick_up"
+description = "Go and pick up an item lying near you on the ground into your bag: the one named, else the nearest"
+params = "astra/tools/pick_up.json"
+result = "astra/tools/pick_up.result.json"
+danger = "game"
+companion = true
+
+# The stops tool every GI with game tools declares: it ends her errand (and a wait, a walk up to the player).
 [[integration.link.tools]]
 name = "stop_work"
-description = "Stop whatever you are doing for the player and climb with them again"
+description = "Stop whatever you are doing for the player (an errand, waiting, walking up) and climb with them again"
 params = "astra/tools/stop_work.json"
 result = "astra/tools/stop_work.result.json"
 danger = "low"
@@ -85,6 +120,12 @@ speaks = true
 [[integration.link.events]]
 name = "player_revived"
 data = "astra/events/player_revived.json"
+
+# How her errand (pick_up) ended, whatever ended it (link-v1.md §5 "work_ended"): never for one your own
+# call ended (stop_work, move), whose result says it. Never speaks = true.
+[[integration.link.events]]
+name = "work_ended"
+data = "astra/events/work_ended.json"
 
 [[integration.link.events]]
 name = "goal_reached"
