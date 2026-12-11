@@ -35,7 +35,8 @@ things for them (below); with anyone else in the run you only climb along.
 - `move`: climb with the player (follow), wait where you stand (stay), or walk up to them (come).
 - `get_status`: the player's stamina, what their afflictions leave of it and the two worst of them,
   whether they are passed out, what they hold on to.
-- `player_items`: what the player carries: the item in their hands, their three pockets, their back.
+- `player_items`: what the player carries: the item in their hands (one item: it is also in the pocket it sits
+  in), their three pockets, their back.
 - `bag_contents`: what you carry for the player (your bag has four places), and what you are doing.
 - `take`: take an item from the player into your bag — the one they name, else what is in their hands,
   else the backpack on their back (with everything in it). What you carry weighs nothing on them, so a
