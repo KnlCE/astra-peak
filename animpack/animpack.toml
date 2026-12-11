@@ -6,8 +6,9 @@
 # - `pick_up`: she picks an item up from the ground: a reach down;
 # - `climb_up`: she climbs over the edge at the top of the player's climb.
 #
-# Her climb itself (`climbing`) is not here: no free clip of a climb up a rock face was found. The player can
-# capture the scout's own (Astra › Parameters › Games), which stays on their machine.
+# Her climb itself (`climbing`) has no state here: no free clip of a climb up a rock face was found. The player
+# can capture the scout's own (Astra › Parameters › Games), which stays on their machine. The facts the game
+# sends are all declared below all the same (integration-packs.md §2: an undeclared one is warned about).
 #
 # Each action fades in over 0.15 s, not the default 0.6: the moves are short. Every row is named `pk_…`, so
 # it never meets a row of the pack below by accident. Where each clip comes from and its licence: LICENSES.md.
@@ -22,7 +23,9 @@ owner   = "integration:astra.peak"
 games   = ["astra.peak"]
 
 [parameters]
-speed = { type = "float", default = 0.0, body_relative = true }
+speed       = { type = "float", default = 0.0, body_relative = true }
+climbing    = { type = "bool",  default = false }   # she is on a wall, a rope or a vine
+climb_speed = { type = "float", default = 0.0 }     # metres a second along the player's climb
 
 # ── Clips ─────────────────────────────────────────────────────────────────────
 # Quaternius, Universal Animation Library (CC0), cut to the skeleton and the one clip: a reach forward.
