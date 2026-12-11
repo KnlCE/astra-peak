@@ -42,6 +42,10 @@ namespace AstraPeak
         readonly HerWork work;
         readonly ClimbTrail trails;
         readonly ConfigEntry<float> handHeight, wallGap, behind, climbSpeed;
+        // A line in the game's log for each turn of her climb (on, over the top, off), so a report of how she
+        // climbed can be read back; a few lines a climb, never one a frame.
+        readonly System.Action<string> note;
+        float pushedMost;
         Vector3 from, to;
         float leapTime, leapDuration, apex;
         bool leaping;
@@ -69,8 +73,9 @@ namespace AstraPeak
         /// <summary>How fast she climbs now, metres a second along the trail (<c>climb_speed</c>).</summary>
         public float ClimbSpeed { get; private set; }
 
-        public MountainBrain(Orders orders, HerWork work, ClimbTrail trails, ConfigFile config)
+        public MountainBrain(Orders orders, HerWork work, ClimbTrail trails, ConfigFile config, System.Action<string> note = null)
         {
+            this.note = note;
             this.orders = orders;
             this.work = work;
             this.trails = trails;
@@ -190,7 +195,8 @@ namespace AstraPeak
             if (new Vector3(d.x, 0, d.z).magnitude > BoardReach || Mathf.Abs(d.y) > BoardHeight) return false;
             on = t;
             at = 0;
-            pushed = 0;
+            pushed = pushedMost = 0;
+            Note($"she takes up your climb: {t.Points.Count} points, {t.Length:0.0} m so far, its foot {new Vector3(d.x, 0, d.z).magnitude:0.0} m from her");
             return true;
         }
 
@@ -202,6 +208,7 @@ namespace AstraPeak
             var her = f.Her;
             if (!trails.Holds(on) || on.Points.Count < 2)
             {
+                Note("your climb is gone (a new one, or the level changed): she comes to you");
                 Off(f, player);
                 return;
             }
@@ -210,6 +217,7 @@ namespace AstraPeak
             if (!on.Open && on.Exit == null && !PeakPlayer.Climbing && player.Grounded
                 && player.Feet.y <= Hands(on, on.Length).y - ClimbTrail.TopBelowHands)
             {
+                Note($"you let go below your hands ({at:0.0} of {on.Length:0.0} m up): she comes down to you");
                 Off(f, player);
                 return;
             }
@@ -258,18 +266,26 @@ namespace AstraPeak
                     over.y = 0;
                     if (over.magnitude > MantleReach)
                     {
+                        Note($"at the top: ground {over.magnitude:0.0} m on from the edge, she leaps there (pushed off the rock at most {pushedMost:0.00} m)");
                         Leap(her, land); // you walked on from the edge: a leap there, not a climb over metres of top
                         return;
                     }
+                    Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (pushed off the rock at most {pushedMost:0.00} m)");
                     f.Cues.Trigger("climb_up");
                     from = her.Position;
                     to = land;
                     mantleTime = 0;
                     mantling = true;
                 }
-                else Off(f, player);
+                else
+                {
+                    Note(exit.HasValue ? $"at the top: no ground she can stand on within {MantleSpot} m of where you got off, she comes to you" : "at the top: you did not get off over it, she comes to you");
+                    Off(f, player);
+                }
             }
         }
+
+        void Note(string what) => note?.Invoke("[climb] " + what);
 
         /// <summary>Where she stands at the top: where you got off when that is ground she can stand on (facing
         /// up as the follower wants it), else a spot near it, further over the top first.</summary>
@@ -344,6 +360,7 @@ namespace AstraPeak
                 }
             }
             pushed = need > pushed ? need : Mathf.MoveTowards(pushed, need, f.DeltaTime * 0.8f);
+            pushedMost = Mathf.Max(pushedMost, pushed);
             return feet + n * pushed;
         }
 

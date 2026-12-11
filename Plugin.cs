@@ -45,7 +45,7 @@ namespace AstraPeak
             astra.Defaults.TeleportDistance = 60f;
             astra.Defaults.FollowStart = 4f;
             astra.UsePlayer(_ => PeakPlayer.Locate());
-            brain = new MountainBrain(orders, work, trails, Config);
+            brain = new MountainBrain(orders, work, trails, Config, Logger.LogInfo);
             astra.UseBrain(brain);
             // Her own climb (MountainBrain on your trail): climbing while she is on the rock, and how fast.
             astra.OnFrame(f =>
