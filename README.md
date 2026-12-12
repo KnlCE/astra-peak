@@ -9,7 +9,8 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
 - she **walks the mountain** on its terrain and **climbs after you along your own climb**: where your
   hands were on the rock, a couple of metres below you, facing it, and over the top where you got off
   (lifted at the edge while she climbs over it, onto ground she can stand on). Where there is no climb of yours to follow she waits at the
-  foot of the wall and **leaps up to you** in a real arc once you stand on top;
+  foot of the wall and **leaps up to you** in a real arc once you stand on top — and down to you the same
+  way, on an arc her body clears, never through the rock;
 - she tells her animation set the raw facts `climbing` and `climb_speed`. An animation pack decides
   what that looks like, so no code change is needed when one ships a climbing animation;
 - **she carries things for you**, in a run you are alone in, when you ask her through Astra (below,
@@ -17,8 +18,9 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
   hands it back exactly as it was (food half eaten, a backpack with everything in it), and picks items
   up from the ground. What she carries shows on her: a backpack on her back, the item she just took in
   her hand;
-- her own moves for handing over, picking up and climbing over the edge (a game pack of CC0 clips,
-  `animpack/`), on whatever character she wears;
+- her own moves for handing over, picking up, climbing (hand over hand, at the pace she rises, so a hand
+  on the rock stays put on it) and climbing over the edge: a game pack of CC0 clips (`animpack/`; the
+  climb is this repository's own, `tools/make-climb-clip.py`), on whatever character she wears;
 - **PEAK's own climb, for her** (opt-in): switch capture on for PEAK in Astra (Parameters › Games),
   then climb. Each climb of 1.5 to 60 seconds (at most three per game run) is recorded from your scout
   — from a moment after you grab on, so the jump at the wall is not in it, and without your looking

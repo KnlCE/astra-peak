@@ -14,8 +14,10 @@ namespace AstraPeak
     /// <item>where there is no trail to climb (she is too far from where you started, or you are in
     /// the air above where she can walk), she waits where she stands, under gravity, looking at you;</item>
     /// <item>when you stand again higher (or lower) than she can walk, she LEAPS to a spot beside you:
-    /// a real arc, airborne the whole way, so her animation set plays a jump, not a teleport. With no
-    /// ground beside you, she waits instead of landing in you;</item>
+    /// a real arc, airborne the whole way, so her animation set plays a jump, not a teleport — an arc
+    /// her body clears (higher, or to another spot beside you, if the rock is in the way; with none,
+    /// the follower takes her: a walk, a fall, or its honest teleport). With no ground beside you, she
+    /// waits instead of landing in you;</item>
     /// <item>sent for an item on the ground (<see cref="HerWork"/>), she walks to it, hopping over what is
     /// in the way, and stands by it until it is picked up.</item>
     /// </list>
@@ -86,7 +88,7 @@ namespace AstraPeak
             handHeight = config.Bind("Climb", "HandHeight", 1.0f, "Where her hands are on the rock above her feet while she climbs, as a share of her height.");
             wallGap = config.Bind("Climb", "WallGap", 0.3f, "How far her body keeps off the rock while she climbs, metres.");
             behind = config.Bind("Climb", "Behind", 2.0f, "How far below you she climbs, metres along your climb.");
-            climbSpeed = config.Bind("Climb", "Speed", 1.4f, "Her climbing pace, metres a second (twice that while she is far behind).");
+            climbSpeed = config.Bind("Climb", "Speed", 1.4f, "Her climbing pace, metres a second (1.3 times that while she is far behind).");
         }
 
         public void Step(FrameContext f)
@@ -153,8 +155,8 @@ namespace AstraPeak
             {
                 // Leap to a spot beside you; with no ground beside you (a pinnacle, a narrow ledge)
                 // she waits rather than land in you.
-                if (f.TrySpotNear(player.Feet, player.Forward, f.Follow.KeepDistance, out var spot)) Leap(her, spot);
-                else f.Hold(player.Feet);
+                if (!SpotNear(f, player.Feet, player.Forward, f.Follow.KeepDistance, out var spot)) f.Hold(player.Feet);
+                else if (!LeapClear(f, spot)) f.Default.Step(f); // only through the rock: the follower's way down
                 return;
             }
             f.Default.Step(f);
@@ -194,17 +196,104 @@ namespace AstraPeak
                 ? $"'{h.collider.name}' in '{(h.collider.transform.parent != null ? h.collider.transform.parent.name : "-")}' (layer {LayerMask.LayerToName(h.collider.gameObject.layer)}) y {h.point.y:F2} normal.y {h.normal.y:F2} {h.distance:F2} m down"
                 : "nothing";
 
-        void Leap(Her her, Vector3 target)
+        /// <summary>
+        /// A leap to <paramref name="target"/>, on an arc her body clears: a metre over the higher end first (up a cliff
+        /// it rises above the top, down it hops), then higher. Jumping down after you she went through the rock on a
+        /// straight-line arc (2026-12-12): the rock between her and you was never asked. False, and no leap, when
+        /// every arc meets rock; the last answer is kept for <see cref="LeapRetry"/> s, so a blocked leap is not
+        /// asked again every frame.
+        /// </summary>
+        bool LeapClear(FrameContext f, Vector3 target)
         {
-            from = her.Position;
-            to = target;
-            float distance = Vector3.Distance(from, to);
-            leapDuration = Mathf.Clamp(0.45f + distance * 0.06f, 0.6f, 1.6f);
-            // The arc clears the higher end by a metre: up a cliff it rises above the top, down it hops.
-            apex = Mathf.Max(from.y, to.y) + 1f;
-            leapTime = 0;
-            leaping = true;
-            her.Airborne = true;
+            var her = f.Her;
+            if (Time.time < leapBlockedUntil && (target - leapBlockedAt).sqrMagnitude < 1f) return false;
+            foreach (float over in ApexOver)
+            {
+                float top = Mathf.Max(her.Position.y, target.y) + over;
+                if (!ArcClear(f, her.Position, target, top)) continue;
+                from = her.Position;
+                to = target;
+                float distance = Vector3.Distance(from, to);
+                leapDuration = Mathf.Clamp(0.45f + distance * 0.06f + (over - 1f) * 0.12f, 0.6f, 1.9f);
+                apex = top;
+                leapTime = 0;
+                leaping = true;
+                her.Airborne = true;
+                return true;
+            }
+            leapBlockedUntil = Time.time + LeapRetry;
+            leapBlockedAt = target;
+            Note($"no clear leap to {target.ToString("F1")} ({Vector3.Distance(her.Position, target):0.0} m): the rock is in the way of every arc");
+            return false;
+        }
+
+        /// <summary>How far over the higher end an arc may go, metres, lowest first.</summary>
+        static readonly float[] ApexOver = { 1f, 2.5f, 4f };
+        /// <summary>How long a leap found blocked is not asked again (to the same spot), seconds.</summary>
+        const float LeapRetry = 0.5f;
+        float leapBlockedUntil;
+        Vector3 leapBlockedAt;
+
+        /// <summary>The arc <see cref="Fly"/> takes, as her body sweeps it: a capsule from her knees to her head, swept
+        /// along it in <see cref="ArcSteps"/> pieces. The first piece starts and the last ends a little above her feet,
+        /// so the ground she leaves and the ground she lands on are not "in the way".</summary>
+        bool ArcClear(FrameContext f, Vector3 a, Vector3 b, float top)
+        {
+            float low = 0.5f, high = Mathf.Max(low + 0.1f, herHeight - 0.4f);
+            var was = ArcAt(a, b, top, 0);
+            for (int i = 1; i <= ArcSteps; i++)
+            {
+                var next = ArcAt(a, b, top, (float)i / ArcSteps);
+                var d = next - was;
+                float len = d.magnitude;
+                if (len > 1e-4f && f.CapsuleCast(was + Vector3.up * low, was + Vector3.up * high, ArcRadius, d / len, len, out _))
+                    return false;
+                was = next;
+            }
+            return true;
+        }
+
+        const int ArcSteps = 12;
+        /// <summary>Her body's half-width for <see cref="ArcClear"/>, metres.</summary>
+        const float ArcRadius = 0.25f;
+
+        /// <summary>Where <see cref="Fly"/> has her at <paramref name="t"/> (0..1) of a leap from a to b over
+        /// <paramref name="top"/>: the flat line, and a parabola through a.y, top, b.y in two halves.</summary>
+        static Vector3 ArcAt(Vector3 a, Vector3 b, float top, float t)
+        {
+            var flat = Vector3.Lerp(a, b, t);
+            float y = t < 0.5f
+                ? Mathf.Lerp(a.y, top, 1 - (1 - 2 * t) * (1 - 2 * t))
+                : Mathf.Lerp(top, b.y, (2 * t - 1) * (2 * t - 1));
+            return new Vector3(flat.x, y, flat.z);
+        }
+
+        /// <summary>A spot beside <paramref name="feet"/> she can leap to clear of the rock: the foundation's
+        /// first spot (<see cref="FrameContext.TrySpotNear"/>), else its first from three other sides — on a
+        /// ledge the spot in front may be one the rock hides from her.</summary>
+        bool SpotNear(FrameContext f, Vector3 feet, Vector3 forward, float distance, out Vector3 spot)
+        {
+            forward.y = 0;
+            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
+            bool any = false;
+            spot = feet;
+            for (int i = 0; i < 4; i++)
+            {
+                var dir = Quaternion.AngleAxis(90f * i, Vector3.up) * forward;
+                if (!f.TrySpotNear(feet, dir, distance, out var s)) continue;
+                if (!any)
+                {
+                    spot = s;
+                    any = true;
+                }
+                float top = Mathf.Max(f.Her.Position.y, s.y) + ApexOver[0];
+                if (ArcClear(f, f.Her.Position, s, top))
+                {
+                    spot = s;
+                    return true;
+                }
+            }
+            return any;
         }
 
         void Fly(FrameContext f)
@@ -212,12 +301,8 @@ namespace AstraPeak
             var her = f.Her;
             leapTime += f.DeltaTime;
             float t = Mathf.Clamp01(leapTime / leapDuration);
-            var flat = Vector3.Lerp(from, to, t);
             // A parabola through from.y (t=0), apex, to.y (t=1): two halves, each a quadratic ease.
-            float y = t < 0.5f
-                ? Mathf.Lerp(from.y, apex, 1 - (1 - 2 * t) * (1 - 2 * t))
-                : Mathf.Lerp(apex, to.y, (2 * t - 1) * (2 * t - 1));
-            her.Position = new Vector3(flat.x, y, flat.z);
+            her.Position = ArcAt(from, to, apex, t);
             her.Airborne = t < 1;
             Face(her, to - from, f.DeltaTime * 3);
             if (t >= 1) leaping = false;
@@ -228,6 +313,9 @@ namespace AstraPeak
         {
             var t = trails.Latest;
             if (t == null || !t.Open || t.Points.Count < 2 || t.Length < behind.Value + 0.5f) return false;
+            // Only a climb UP: her feet are where your hands were her reach back along it, which on a climb down is
+            // above her hands. Down a wall she waits at the top and leaps down to you when you stand.
+            if (t.Points[t.Points.Count - 1].Now().y - t.Points[0].Now().y < behind.Value) return false;
             var foot = Feet(t, 0);
             var d = foot - her.Position;
             if (new Vector3(d.x, 0, d.z).magnitude > BoardReach || Mathf.Abs(d.y) > BoardHeight) return false;
@@ -260,7 +348,8 @@ namespace AstraPeak
                 return;
             }
             float target = on.Open ? Mathf.Max(0, on.Length - behind.Value) : on.Length;
-            float pace = climbSpeed.Value * (target - at > 4f ? 2f : 1f);
+            // Far behind she hurries, but no faster than her climb keeps step with (the pack plays it up to ×3).
+            float pace = climbSpeed.Value * (target - at > 4f ? 1.3f : 1f);
             float was = at;
             at = Mathf.MoveTowards(at, target, pace * f.DeltaTime);
             ClimbSpeed = f.DeltaTime > 0 ? Mathf.Abs(at - was) / f.DeltaTime : 0;
@@ -305,7 +394,8 @@ namespace AstraPeak
                     if (over.magnitude > MantleReach)
                     {
                         Note($"at the top: ground {over.magnitude:0.0} m on from the edge, she leaps there (pushed off the rock at most {pushedMost:0.00} m)");
-                        Leap(her, land); // you walked on from the edge: a leap there, not a climb over metres of top
+                        // you walked on from the edge: a leap there, not a climb over metres of top
+                        if (!LeapClear(f, land)) Off(f, player);
                         return;
                     }
                     Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (pushed off the rock at most {pushedMost:0.00} m)");
@@ -452,8 +542,8 @@ namespace AstraPeak
             on = null;
             pushed = 0;
             f.Her.Up = null;
-            if (player.Grounded && f.TrySpotNear(player.Feet, player.Forward, f.Follow.KeepDistance, out var spot)) Leap(f.Her, spot);
-            else f.Hold(player.Feet);
+            if (player.Grounded && SpotNear(f, player.Feet, player.Forward, f.Follow.KeepDistance, out var spot) && LeapClear(f, spot)) return;
+            f.Hold(player.Feet);
         }
 
         /// <summary>Her feet when her hands are <paramref name="along"/> metres up the trail: where your hands
@@ -560,11 +650,8 @@ namespace AstraPeak
                 return;
             }
             // A rock, a bush, a drop or a step up in the way: a hop to beside the item, as she leaps after you.
-            if (dist < LeapReach && f.TrySpotNear(target, -dir, HerWork.PickDistance * 0.7f, out var spot))
-            {
-                Leap(her, spot);
+            if (dist < LeapReach && SpotNear(f, target, -dir, HerWork.PickDistance * 0.7f, out var spot) && LeapClear(f, spot))
                 return;
-            }
             work.Blocked = true;
             f.Hold(target);
         }
