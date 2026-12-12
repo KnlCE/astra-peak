@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Make her climb up a rock face: a looping, in-place climb on the Universal Animation Library skeleton.
+"""Make her climb a rock face and over its edge, on the Universal Animation Library skeleton.
 
-    py -I tools/make-climb-clip.py [--draw frames.png]
+    py -I tools/make-climb-clip.py [--draw climb.png] [--draw-over over.png]
 
 No free (CC0) clip of a climb up a wall was found (2026-12-12: Quaternius UAL1/UAL2 have a vault over a
 ledge, ClimbUp_1m, and no wall climb; KayKit's "Climbing" is for a character without legs). So this pack
-makes its own, and dedicates it to the public domain like the rest of its clips (animpack/LICENSES.md).
+makes its own, and dedicates them to the public domain like the rest of its clips (animpack/LICENSES.md).
 
-How: her hands and feet go to points on a wall in front of her (z = WALL, the same 0.3 m her brain keeps
-her body off the rock), and each limb is bent to reach them (two-bone IK on the skeleton of
-clips/ual_climb_up.glb). Each limb holds the wall for most of the cycle and moves DOWN her body meanwhile at
-exactly SPEED, so when her brain lifts her at SPEED (the pack plays this clip at the rate climb_speed asks,
-`rate = "match"`) a hand or a foot on the rock stays where it is on the rock. Then it lets go and reaches up
-for the next hold. Right hand with left foot, left hand with right foot, half a cycle apart.
+Two clips, both posed by two-bone IK on the skeleton of clips/ual_hand.glb (UAL1's; UAL2 has the same):
 
-The clip is written to animpack/clips/pk_climb.glb: the same nodes and skin as ual_climb_up.glb, one
-animation, "Climb_Loop".
+- clips/pk_climb.glb, "Climb_Loop": up the rock, in place. Her hands and feet go to points on a wall in front
+  of her (z = WALL, the same 0.3 m her brain keeps her body off the rock). Each limb holds the wall for most of
+  the cycle and moves DOWN her body meanwhile at exactly SPEED, so when her brain lifts her at SPEED (the pack
+  plays this clip at the rate climb_speed asks, `rate = "match"`) a hand or a foot on the rock stays where it
+  is on the rock. Then it lets go and reaches up for the next hold. Right hand with left foot, left hand with
+  right foot, half a cycle apart.
+- clips/pk_climb_over.glb, "Climb_Over": over the edge at the top. Her hands on the edge pull her up, her
+  right knee comes up onto the top, she stands up on it. The clip is in place too, and her brain moves her
+  (her feet anchor) by the same two curves as the clip assumes: up by rise(u) of the height to the top and on
+  by over(u) of the way onto it (MountainBrain.MantleRise/MantleOver, u = time / OVER_TIME). Every hand and
+  foot on the rock is posed where the rock is once her anchor has moved that much, so it stays put on the
+  rock; scaled to the real edge (her brain stretches both curves to it), as a big game's mantle warps its
+  root motion to the ledge. The vault clip played while she was lifted floated her over the edge, its own
+  pelvis rising a metre in the middle (2026-12-13).
 """
 import json
 import math
@@ -24,8 +31,9 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "animpack", "clips", "ual_climb_up.glb")
+SOURCE = os.path.join(ROOT, "animpack", "clips", "ual_hand.glb")
 OUT = os.path.join(ROOT, "animpack", "clips", "pk_climb.glb")
+OUT_OVER = os.path.join(ROOT, "animpack", "clips", "pk_climb_over.glb")
 
 SPEED = 0.5      # metres a second her brain lifts her at while this plays at rate 1 (the pack's `at`)
 CYCLE = 1.5      # seconds of one cycle at that speed: 0.75 m climbed per cycle (a hand moves 0.47 m)
@@ -40,6 +48,22 @@ ANKLE_OFF = 0.17  # her ankle keeps this far off the rock: the ball of the foot 
 WRIST_OFF = 0.06  # her wrist keeps this far off it: the fingers curl onto the rock
 # When each limb starts holding, as a share of the cycle.
 PHASE = {"hand_r": 0.0, "foot_l": 0.08, "hand_l": 0.5, "foot_r": 0.58}
+
+# Over the edge. Her feet anchor starts where the climb leaves it (hands on the edge, HAND_TOP over it) and
+# ends standing on the top: EDGE_Y up, OVER on (from WALL off the face to OVER - WALL past the edge).
+OVER_TIME = 1.6   # seconds, at rate 1 (MountainBrain.MantleTime)
+EDGE_Y = 1.80     # the top's height over where her feet anchor starts, metres
+OVER = 0.70       # how far on she ends from where she starts, metres
+RISE_END = 0.8    # rise(u) = smooth(u / RISE_END): up, all of it by then
+OVER_START = 0.4  # over(u) = smooth((u - OVER_START) / (1 - OVER_START)): on, from then
+
+
+def rise(u):
+    return smooth(u / RISE_END)
+
+
+def over(u):
+    return smooth((u - OVER_START) / (1 - OVER_START))
 
 
 # ── quaternions (x, y, z, w) and vectors ─────────────────────────────────────────────────────────────
@@ -273,6 +297,145 @@ def frame(rig, t):
     return pose, targets
 
 
+# ── over the edge ───────────────────────────────────────────────────────────────────────────────────
+def bezier(a, c, b, k):
+    """A point on the curve from a to b bent toward c (quadratic)."""
+    return add(add(mul(a, (1 - k) ** 2), mul(c, 2 * k * (1 - k))), mul(b, k * k))
+
+
+def span(u, a, b):
+    """0 before a, 1 after b, eased between."""
+    return smooth((u - a) / (b - a))
+
+
+def bump(u, a, b):
+    """0 outside a..b, up to 1 in its middle."""
+    return math.sin(math.pi * min(1.0, max(0.0, (u - a) / (b - a))))
+
+
+class Rest:
+    """The skeleton standing: where its pelvis and feet are, and which way the balls of the feet point."""
+
+    def __init__(self, rig):
+        pose = Pose(rig)
+        self.pelvis, _ = pose.world("pelvis")
+        self.foot, self.ball = {}, {}
+        for side in "lr":
+            f, _ = pose.world("foot_" + side)
+            b, _ = pose.world("ball_" + side)
+            self.foot[side] = f
+            self.ball[side] = norm(sub(b, f))
+
+
+def pelvis_at(rest, u):
+    """Her pelvis over the edge at u, in the edge's frame: as on the rock at first, low while her knee comes up
+    (and forward over the top), standing as the skeleton stands at the end."""
+    stand = span(u, 0.6, 1.0)
+    crouch = 0.30 * bump(u, 0.35, 0.85)
+    lean = bump(u, 0.38, 0.83)
+    root = (0.0, EDGE_Y * rise(u), OVER * over(u))
+    return add(root, (0.0, 0.86 + (rest.pelvis[1] - 0.86) * stand - crouch,
+                      0.02 + (rest.pelvis[2] - 0.02) * stand + 0.10 * lean))
+
+
+def over_frame(rig, rest, u):
+    """Over the edge at u (0..1 of OVER_TIME). Everything of the rock is in the edge's frame: her feet anchor
+    starts at the origin, the rock's face is at z = WALL below EDGE_Y, its top at y = EDGE_Y beyond it. Posed in
+    her anchor's frame, which has moved up by rise(u) and on by over(u) of the way."""
+    pose = Pose(rig)
+    root = (0.0, EDGE_Y * rise(u), OVER * over(u))
+
+    def here(p):
+        return sub(p, root)
+
+    stand = span(u, 0.6, 1.0)
+    lean = bump(u, 0.38, 0.83)
+    pelvis_w = pelvis_at(rest, u)
+    pelvis = rig.index["pelvis"]
+    base = rig.rest_t(pelvis)
+    pose.local[("t", pelvis)] = base
+    pw, _ = pose.world("pelvis")
+    _, rr = rig.world({}, rig.parent[pelvis])
+    pose.local[("t", pelvis)] = add(base, qrot(qconj(rr), sub(here(pelvis_w), pw)))
+    pose.turn("spine_01", qaxis((1, 0, 0), 0.10 * (1 - stand) + 0.30 * lean))
+    pose.turn("spine_02", qaxis((1, 0, 0), 0.06 * (1 - stand) + 0.25 * lean))
+    # Looking up at the edge, then over it, then ahead.
+    up_look = 1 - span(u, 0.3, 0.6)
+    pose.turn("neck_01", qaxis((1, 0, 0), -0.25 * up_look + 0.15 * lean))
+    pose.turn("Head", qaxis((1, 0, 0), -0.15 * up_look))
+    targets = {}
+    hip, _ = pose.world("pelvis")
+    let_go = span(u, 0.50, 0.78)       # her hands push off the top for her sides, the knee up on it
+    for side, sign in (("l", 1), ("r", -1)):
+        pose.turn("clavicle_" + side, qaxis((0, 0, 1), sign * 0.12 * (1 - let_go)))
+        hold = here((sign * HAND_X, EDGE_Y + 0.03, WALL + 0.06))
+        at_side = add(hip, (sign * 0.21, -0.02, 0.02))
+        hand = add(lerp(hold, at_side, let_go), (0.0, 0.12 * bump(let_go, 0, 1), -0.05 * bump(let_go, 0, 1)))
+        if let_go < 0.05:
+            targets["hand_" + side] = hand  # checked while it holds the top; pushing off, it only swings
+        pose.reach("upperarm_" + side, "lowerarm_" + side, "hand_" + side, hand,
+                   lerp((sign * 0.6, -0.3, -1.0), (sign * 0.2, 0.0, -1.0), let_go))
+        fingers = norm(lerp((sign * 0.2, 0.0, 1.0), (0.0, -1.0, 0.1), let_go))
+        palm_want = norm(lerp((0.0, -1.0, 0.0), (-sign, 0.0, 0.0), let_go))
+        hw, _ = pose.world("hand_" + side)
+        mid, _ = pose.world("middle_01_" + side)
+        pose.turn("hand_" + side, from_to(sub(mid, hw), fingers))
+        hw, _ = pose.world("hand_" + side)
+        mid, _ = pose.world("middle_01_" + side)
+        index, _ = pose.world("index_01_" + side)
+        pinky, _ = pose.world("pinky_01_" + side)
+        along = norm(sub(mid, hw))
+        palm = mul(cross(sub(index, hw), sub(pinky, hw)), -sign)
+        palm = sub(palm, mul(along, dot(palm, along)))
+        want = sub(palm_want, mul(along, dot(palm_want, along)))
+        if length(palm) > 1e-6 and length(want) > 1e-6:
+            pose.turn("hand_" + side, from_to(palm, want))
+        grip = 0.6 * (1 - let_go) + 0.25 * let_go
+        axis = cross(along, norm(want)) if length(want) > 1e-6 else (1, 0, 0)
+        if length(axis) > 1e-6:
+            for finger in ("index", "middle", "ring", "pinky"):
+                for joint, angle in (("01", 0.25), ("02", 0.5), ("03", 0.35)):
+                    pose.turn(f"{finger}_{joint}_{side}", qaxis(axis, angle * grip))
+    # Her feet: where they end, standing on the top (the skeleton's own stance).
+    final = {s: add((0.0, EDGE_Y, OVER), rest.foot[s]) for s in "lr"}
+    # Right foot: on its hold, a step up the face, then the knee up and the foot onto the top, where it stays.
+    low_r = (-FOOT_X, FOOT_TOP - 0.25, WALL - ANKLE_OFF)
+    high_r = (-FOOT_X, 1.15, WALL - ANKLE_OFF)
+    if u < 0.26:
+        k = span(u, 0.12, 0.26)
+        foot_r = add(lerp(low_r, high_r, k), (0.0, 0.0, -0.12 * bump(k, 0, 1)))
+    elif u < 0.42:
+        foot_r = high_r
+    else:
+        foot_r = bezier(high_r, (-0.14, EDGE_Y + 0.40, WALL - 0.20), final["r"], span(u, 0.42, 0.58))
+    # Left foot: on its hold while the arms pull, hanging below her hip (off the face), then up and over the lip.
+    wall_l = (FOOT_X, FOOT_TOP, WALL - ANKLE_OFF)
+
+    def hang_l(v):
+        p = pelvis_at(rest, v)
+        return (0.12, p[1] - 0.74, min(p[2], WALL - 0.12))
+
+    if u < 0.38:
+        foot_l = lerp(wall_l, hang_l(u), span(u, 0.28, 0.38))
+    elif u < 0.62:
+        foot_l = hang_l(u)
+    else:
+        foot_l = bezier(hang_l(0.62), (0.12, EDGE_Y + 0.45, WALL - 0.20), final["l"], span(u, 0.62, 0.92))
+    on_wall = {"r": 1 - span(u, 0.40, 0.48), "l": 1 - span(u, 0.30, 0.40)}
+    on_top = {"r": span(u, 0.50, 0.58), "l": span(u, 0.85, 0.92)}
+    for side, sign, w in (("l", 1, foot_l), ("r", -1, foot_r)):
+        target = here(w)
+        targets["foot_" + side] = target
+        knee_up = (sign * 0.3, 0.6, 1.0)
+        pole = lerp(lerp(knee_up, (sign * 1.0, 0.15, 0.3), on_wall[side]), (sign * 0.1, 0.0, 1.0), stand)
+        pose.reach("thigh_" + side, "calf_" + side, "foot_" + side, target, pole)
+        fw, _ = pose.world("foot_" + side)
+        ball, _ = pose.world("ball_" + side)
+        toward = norm(lerp(lerp((0.0, -0.6, 0.8), (0.0, -0.35, 1.0), on_wall[side]), rest.ball[side], on_top[side]))
+        pose.turn("foot_" + side, from_to(sub(ball, fw), toward))
+    return pose, targets, root
+
+
 ANIMATED = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head",
             "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r",
             "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"] + [
@@ -280,7 +443,7 @@ ANIMATED = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head",
             for joint in ("01", "02", "03")]
 
 
-def write(doc, blob, rig, frames):
+def write(doc, blob, rig, frames, clip):
     def pad(b):
         while len(b) % 4:
             b.append(0)
@@ -317,7 +480,7 @@ def write(doc, blob, rig, frames):
     move = [f.local.get(("t", pelvis), rig.rest_t(pelvis)) for f in frames]
     samplers.append({"input": time_acc, "output": accessor(move, "VEC3"), "interpolation": "LINEAR"})
     channels.append({"sampler": len(samplers) - 1, "target": {"node": pelvis, "path": "translation"}})
-    doc["animations"] = [{"name": "Climb_Loop", "samplers": samplers, "channels": channels}]
+    doc["animations"] = [{"name": clip, "samplers": samplers, "channels": channels}]
     doc["buffers"] = [{"byteLength": len(blob)}]
     text = json.dumps(doc, separators=(",", ":")).encode("utf-8")
     while len(text) % 4:
@@ -380,12 +543,31 @@ def main():
             if "indices" in p:
                 p["indices"] = remap_acc[p["indices"]]
     doc["bufferViews"], doc["accessors"] = views, accessors
-    data = write(doc, new_blob, rig, frames)
+    data = write(doc, bytearray(new_blob), rig, frames, "Climb_Loop")
     open(OUT, "wb").write(data)
     print(f"make-climb-clip: {os.path.relpath(OUT, ROOT)}: Climb_Loop, {len(frames)} frames, {CYCLE} s, "
           f"{SPEED} m/s ({SPEED * CYCLE:.2f} m a cycle), worst reach {worst * 100:.1f} cm, {len(data)} bytes")
     if "--draw" in sys.argv:
         draw(rig, frames, sys.argv[sys.argv.index("--draw") + 1])
+    # Over the edge: not a loop, its last frame is its own.
+    rest = Rest(rig)
+    count = int(round(OVER_TIME * FPS))
+    over_frames, roots, worst = [], [], 0.0
+    for k in range(count + 1):
+        pose, targets, root = over_frame(rig, rest, k / count)
+        for name, want in targets.items():
+            got, _ = pose.world(name)
+            worst = max(worst, length(sub(got, want)))
+        over_frames.append(pose)
+        roots.append(root)
+    if worst > 0.04:  # a hand lifts a few centimetres off the top as it pushes off
+        print(f"make-climb-clip: over the edge, a hand or a foot is {worst:.3f} m off where it goes (out of reach)")
+    data = write(doc, bytearray(new_blob), rig, over_frames, "Climb_Over")
+    open(OUT_OVER, "wb").write(data)
+    print(f"make-climb-clip: {os.path.relpath(OUT_OVER, ROOT)}: Climb_Over, {len(over_frames)} frames, {OVER_TIME} s, "
+          f"{EDGE_Y} m up and {OVER} m on, worst reach {worst * 100:.1f} cm, {len(data)} bytes")
+    if "--draw-over" in sys.argv:
+        draw_over(rig, over_frames, roots, sys.argv[sys.argv.index("--draw-over") + 1])
 
 
 BONES = [("pelvis", "spine_01"), ("spine_01", "spine_02"), ("spine_02", "spine_03"), ("spine_03", "neck_01"),
@@ -417,6 +599,34 @@ def draw(rig, frames, path):
                 col = "red" if a.endswith("_l") or b.endswith("_l") else "blue" if a.endswith("_r") or b.endswith("_r") else "black"
                 d.line([bx + w / 2 + ha * 100, oy + h - 20 - pa[1] * 100, bx + w / 2 + hb * 100, oy + h - 20 - pb[1] * 100], fill=col, width=3)
             d.text((bx + 4, oy + 4), f"{n * 3}/{len(frames) - 1} {'front' if view == 0 else 'side'}", fill="black")
+    img.save(path)
+
+
+def draw_over(rig, frames, roots, path):
+    """Every third frame over the edge, from the side, where the rock is (grey): her anchor moved by the curves."""
+    from PIL import Image, ImageDraw
+    pick = list(range(0, len(frames), 3))
+    if pick[-1] != len(frames) - 1:
+        pick.append(len(frames) - 1)
+    w, h, s = 220, 340, 100
+    cols = 6
+    img = Image.new("RGB", (w * cols, h * ((len(pick) + cols - 1) // cols)), "white")
+    d = ImageDraw.Draw(img)
+    for n, k in enumerate(pick):
+        ox, oy = (n % cols) * w, (n // cols) * h
+        d.rectangle([ox, oy, ox + w - 1, oy + h - 1], outline="#ccc")
+
+        def at(p):
+            return ox + 60 + p[2] * s, oy + h - 20 - p[1] * s
+
+        d.polygon([at((0, -1, WALL)), at((0, EDGE_Y, WALL)), at((0, EDGE_Y, 1.4)), at((0, -1, 1.4))], fill="#ddd")
+        root = roots[k]
+        for a, b in BONES:
+            pa, _ = frames[k].world(a)
+            pb, _ = frames[k].world(b)
+            col = "red" if a.endswith("_l") or b.endswith("_l") else "blue" if a.endswith("_r") or b.endswith("_r") else "black"
+            d.line([at(add(pa, root)), at(add(pb, root))], fill=col, width=3)
+        d.text((ox + 4, oy + 4), f"{k}/{len(frames) - 1}", fill="black")
     img.save(path)
 
 

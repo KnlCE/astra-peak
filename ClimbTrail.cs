@@ -105,7 +105,12 @@ namespace AstraPeak
             }
             var trail = Latest;
             var at = point.Now();
-            if (trail == null || (!trail.Open && (trail.Points.Count == 0 || Vector3.Distance(trail.Points[trail.Points.Count - 1].Now(), at) > NewClimbGap)))
+            // A grab after you got off at the top, or well below where the last climb ended (you dropped back and
+            // climb it again), is a new climb: continuing the old trail made it up, down, up again, and she climbed
+            // the wall over and over after you (2026-12-13, 59 points and 22.9 m on a 3 m wall).
+            if (trail == null || (!trail.Open && (trail.Points.Count == 0 || trail.Exit != null
+                || at.y < trail.Points[trail.Points.Count - 1].Now().y - TopBelowHands
+                || Vector3.Distance(trail.Points[trail.Points.Count - 1].Now(), at) > NewClimbGap)))
             {
                 trail = new Trail();
                 trails.Add(trail);
@@ -118,6 +123,9 @@ namespace AstraPeak
                 var last = trail.Points[trail.Points.Count - 1];
                 float d = Vector3.Distance(last.Now(), at);
                 if (d < Spacing && last.Kind == point.Kind) return;
+                // Climbing back down the way you came takes those points off again: the trail stays the way UP,
+                // not up and down the same holds.
+                if (at.y < last.Now().y - Spacing * 0.5f && Retrace(trail, at)) return;
                 trail.Along.Add(trail.Length + d);
             }
             else
@@ -132,6 +140,21 @@ namespace AstraPeak
                 trail.Along.RemoveAt(0);
                 for (int i = 0; i < trail.Along.Count; i++) trail.Along[i] -= cut;
             }
+        }
+
+        /// <summary>Back down over your own holds: cut the trail back to the newest earlier point near
+        /// <paramref name="at"/> and say so; false when no earlier point is near (a new way down, kept).</summary>
+        static bool Retrace(Trail trail, Vector3 at)
+        {
+            for (int j = trail.Points.Count - 2; j >= 0; j--)
+            {
+                if (Vector3.Distance(trail.Points[j].Now(), at) >= Spacing * 2) continue;
+                int keep = j + 1;
+                trail.Points.RemoveRange(keep, trail.Points.Count - keep);
+                trail.Along.RemoveRange(keep, trail.Along.Count - keep);
+                return true;
+            }
+            return false;
         }
 
         /// <summary>What your scout holds on to this frame, as a trail point.</summary>

@@ -9,8 +9,9 @@ namespace AstraPeak
     /// terrain, sliding along rocks, stepping up and down). This brain adds the mountain:
     /// <list type="bullet">
     /// <item>while you are on a wall, a rope or a vine, she CLIMBS after you along your own climb
-    /// (<see cref="ClimbTrail"/>), a couple of metres below you, facing the rock and kept out of it, and
-    /// climbs over the edge where you got off (lifted at the edge, then onto ground she can stand on);</item>
+    /// (<see cref="ClimbTrail"/>), a couple of metres below you, her body along the rock's face and kept out of
+    /// it, and climbs over the edge (her set's climb_up, moved by the curves it was posed for) onto ground she can
+    /// stand on;</item>
     /// <item>where there is no trail to climb (she is too far from where you started, or you are in
     /// the air above where she can walk), she waits where she stands, under gravity, looking at you;</item>
     /// <item>when you stand again higher (or lower) than she can walk, she LEAPS to a spot beside you:
@@ -52,18 +53,11 @@ namespace AstraPeak
         float leapTime, leapDuration, apex;
         bool leaping;
 
-        /// <summary>Over the edge at the top of a climb, seconds: the pack's climb_up clip (UAL2 ClimbUp_1m,
-        /// 0.67 s) at speed 0.45 (animpack.toml), so her body is lifted while the clip pulls her up. A short hop
-        /// there flashed the clip for a moment (2026-12-12).</summary>
-        const float MantleTime = 1.5f;
-        /// <summary>The share of <see cref="MantleTime"/> that lifts her at the edge; the rest steps her onto the top.</summary>
-        const float MantleLift = 0.55f;
+        /// <summary>Over the edge at the top of a climb, seconds: the pack's own climb_up clip (pk_climb_over,
+        /// tools/make-climb-clip.py OVER_TIME) at rate 1.</summary>
+        const float MantleTime = 1.6f;
         bool mantling;
         float mantleTime;
-        // Over the edge, her feet go where your hands went (off the rock by the gap), from where she hangs to where your
-        // hands last held: the way you got over is clear of the rock, a straight lift is not under a lip.
-        readonly System.Collections.Generic.List<Vector3> lift = new System.Collections.Generic.List<Vector3>();
-        float liftLength;
 
         // How far she is pushed off the rock now beyond the trail's own gap (OffRock), eased back when less is needed.
         float pushed;
@@ -354,12 +348,13 @@ namespace AstraPeak
             at = Mathf.MoveTowards(at, target, pace * f.DeltaTime);
             ClimbSpeed = f.DeltaTime > 0 ? Mathf.Abs(at - was) / f.DeltaTime : 0;
             var feet = Feet(on, at);
+            var normal = Normal(on, at);
             // Where her hands go, off the rock by the same gap. Under an overhang that is further OUT
             // than her feet: then all of her moves out, so the rock above her stays outside her head
             // and chest (2026-12-11: hands on the rock tipped her into it; leaning her along an
-            // overhang laid her out flat in the air instead). A climber's body stays nearly upright.
-            var hands = Hands(on, at) + Normal(on, at) * wallGap.Value;
-            var outward = Normal(on, at);
+            // overhang laid her out flat in the air instead).
+            var hands = Hands(on, at) + normal * wallGap.Value;
+            var outward = normal;
             outward.y = 0;
             if (outward.sqrMagnitude > 1e-4f)
             {
@@ -367,40 +362,40 @@ namespace AstraPeak
                 float over = Vector3.Dot(hands - feet, outward);
                 if (over > 0) feet += outward * over;
             }
-            feet = OffRock(f, feet, Normal(on, at));
+            // Her body along the rock's face, as a climber's (and a big game's climber, turned to the surface, not to
+            // the way it goes): upright on a wall, leaning in on a slab, a little back under a lip. Upright on every
+            // slope she stood off a slab at an angle, pushed out of it by up to a metre (2026-12-13).
+            var up = BodyUp(Vector3.Lerp(normal, Normal(on, Mathf.Max(0, at - herHeight * handHeight.Value)), 0.5f), hands - feet);
+            feet = OffRock(f, feet, normal, up);
             her.Position = feet;
             her.Airborne = false;
-            // Up from her feet toward her hands, no more than MaxLean off upright; facing into the rock.
-            var up = hands - feet;
-            up = up.sqrMagnitude > 1e-4f ? Vector3.RotateTowards(Vector3.up, up.normalized, MaxLean * Mathf.Deg2Rad, 0) : Vector3.up;
             her.Up = Vector3.Slerp(her.Up ?? Vector3.up, up, Mathf.Clamp01(f.DeltaTime * 4));
-            var normal = Normal(on, at);
             var face = Vector3.ProjectOnPlane(-normal, her.Up.Value);
             if (normal.sqrMagnitude < 1e-4f || face.sqrMagnitude < 1e-4f) face = Vector3.ProjectOnPlane(player.Forward, her.Up.Value);
-            Face(her, face, f.DeltaTime * 2);
+            Face(her, face, f.DeltaTime * 5); // turned to the rock at once, not climbing it sideways for a second
             if (!on.Open && at >= on.Length - 0.02f)
             {
-                // The top: over the edge where you got off (lifted at the edge while her animation set's climb_up
-                // plays, then onto the top), else down to you. She lands only where she can stand: on a top
-                // steeper than that the follower takes her for falling and teleports her after 3 s (2026-12-12).
+                // The top: over the edge (her animation set's climb_up plays while she is moved by the same curves it was
+                // posed for), else down to you. She lands only where she can stand: on a top steeper than that the
+                // follower takes her for falling and teleports her after 3 s (2026-12-12).
                 var exit = on.Exit;
                 var into = -Normal(on, at);
                 var trail = on;
                 on = null;
-                if (exit.HasValue && Landing(f, exit.Value, into, out var land))
+                if (exit.HasValue && OverEdge(f, Hands(trail, trail.Length), exit.Value, into, out var land))
                 {
                     var over = land - her.Position;
                     over.y = 0;
                     if (over.magnitude > MantleReach)
                     {
                         Note($"at the top: ground {over.magnitude:0.0} m on from the edge, she leaps there (pushed off the rock at most {pushedMost:0.00} m)");
-                        // you walked on from the edge: a leap there, not a climb over metres of top
+                        // nothing to stand on just over the edge, and where you got off is further: a leap there
                         if (!LeapClear(f, land)) Off(f, player);
                         return;
                     }
                     Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (pushed off the rock at most {pushedMost:0.00} m)");
                     f.Cues.Trigger("climb_up");
-                    Lift(her, trail);
+                    from = her.Position;
                     to = land;
                     mantleTime = 0;
                     mantling = true;
@@ -416,82 +411,53 @@ namespace AstraPeak
 
         void Note(string what) => note?.Invoke("[climb] " + what);
 
-        /// <summary>Where she stands at the top: where you got off when that is ground she can stand on (facing
-        /// up as the follower wants it), else a spot near it, further over the top first.</summary>
-        static bool Landing(FrameContext f, Vector3 exit, Vector3 into, out Vector3 land)
+        /// <summary>Where she stands at the top: just over the edge (<see cref="OverInto"/> on from where your hands last
+        /// held), where her climb_up clip ends standing, when that is ground she can stand on near the edge's height;
+        /// else where you got off (facing up as the follower wants it), else a spot near that, further over the top
+        /// first. From there the follower walks her on to you.</summary>
+        static bool OverEdge(FrameContext f, Vector3 edge, Vector3 exit, Vector3 into, out Vector3 land)
         {
+            into.y = 0;
+            if (into.sqrMagnitude < 1e-4f) into = exit - edge;
+            into.y = 0;
+            if (into.sqrMagnitude > 1e-4f && f.GroundBelow(edge + into.normalized * OverInto + Vector3.up, 2f, out var near)
+                && Mathf.Abs(near.point.y - edge.y) < 0.8f)
+            {
+                land = near.point;
+                return true;
+            }
             if (f.GroundBelow(exit + Vector3.up, 2f, out var hit))
             {
                 land = hit.point;
                 return true;
             }
-            into.y = 0;
             return f.TrySpotNear(exit, into.sqrMagnitude > 1e-4f ? into : Vector3.forward, MantleSpot, out land);
         }
 
         /// <summary>How far from where you got off she looks for ground to stand on, metres; how far from the edge
-        /// that may be and still be climbed over (further, she leaps).</summary>
-        const float MantleSpot = 0.8f, MantleReach = 2.5f;
+        /// that may be and still be climbed over (further, she leaps); how far past the edge her climb over ends.</summary>
+        const float MantleSpot = 0.8f, MantleReach = 2.5f, OverInto = 0.5f;
 
-        /// <summary>The way up over the edge: from where she hangs now along your hands' last reach of the trail to where
-        /// your hands last held, off the rock by the gap (and as far out as she is pushed now).</summary>
-        void Lift(Her her, ClimbTrail.Trail t)
-        {
-            lift.Clear();
-            lift.Add(her.Position);
-            float reach = herHeight * handHeight.Value;
-            const int Steps = 6;
-            for (int i = 1; i <= Steps; i++)
-            {
-                float along = t.Length - reach + reach * i / Steps;
-                if (along <= 0) continue;
-                var n = Normal(t, along);
-                var flat = new Vector3(n.x, 0, n.z);
-                var p = Hands(t, along) + n * wallGap.Value + (flat.sqrMagnitude > 1e-4f ? flat.normalized * pushed : Vector3.zero);
-                lift.Add(p);
-            }
-            liftLength = 0;
-            for (int i = 1; i < lift.Count; i++) liftLength += Vector3.Distance(lift[i - 1], lift[i]);
-            from = lift[lift.Count - 1];
-        }
+        /// <summary>How her climb_up clip moves her over the edge, u = its time from 0 to 1: up by MantleRise(u) of
+        /// the height to the top, on by MantleOver(u) of the way onto it. The same curves posed the clip
+        /// (tools/make-climb-clip.py: rise(), over(), RISE_END 0.8, OVER_START 0.4): change both together.</summary>
+        static float MantleRise(float u) => Mathf.SmoothStep(0, 1, u / 0.8f);
+        static float MantleOver(float u) => Mathf.SmoothStep(0, 1, (u - 0.4f) / 0.6f);
 
-        Vector3 AlongLift(float k)
-        {
-            if (lift.Count < 2 || liftLength < 1e-4f) return lift.Count > 0 ? lift[lift.Count - 1] : from;
-            float want = k * liftLength;
-            for (int i = 1; i < lift.Count; i++)
-            {
-                float d = Vector3.Distance(lift[i - 1], lift[i]);
-                if (want <= d) return Vector3.Lerp(lift[i - 1], lift[i], d > 1e-4f ? want / d : 1);
-                want -= d;
-            }
-            return lift[lift.Count - 1];
-        }
-
-        /// <summary>A frame over the edge: first up the way your hands went, then onto the top (up first when the top is
-        /// higher, over first when it is lower), straightening up, never in the air.</summary>
+        /// <summary>A frame over the edge: moved by the clip's own curves, stretched from where she hung to where she
+        /// stands on the top, so what holds the rock in the clip stays on it; straightening up, never in the air.</summary>
         void Mantle(FrameContext f)
         {
             var her = f.Her;
             mantleTime += f.DeltaTime;
-            float t = Mathf.Clamp01(mantleTime / MantleTime);
-            Vector3 p;
-            if (t < MantleLift)
-                p = AlongLift(Mathf.SmoothStep(0, 1, t / MantleLift));
-            else
-            {
-                float k = Mathf.SmoothStep(0, 1, (t - MantleLift) / (1 - MantleLift));
-                var flat = Vector3.Lerp(new Vector3(from.x, 0, from.z), new Vector3(to.x, 0, to.z), k);
-                float ky = to.y >= from.y ? Mathf.Min(1, k * 2) : k * k;
-                p = new Vector3(flat.x, Mathf.Lerp(from.y, to.y, ky), flat.z);
-            }
-            her.Position = p;
+            float u = Mathf.Clamp01(mantleTime / MantleTime);
+            var way = to - from;
+            way.y = 0;
+            her.Position = from + way * MantleOver(u) + Vector3.up * ((to.y - from.y) * MantleRise(u));
             her.Airborne = false;
             her.Up = Vector3.Slerp(her.Up ?? Vector3.up, Vector3.up, Mathf.Clamp01(f.DeltaTime * 6));
-            var ahead = to - from;
-            ahead.y = 0;
-            if (ahead.sqrMagnitude > 1e-4f) Face(her, ahead, f.DeltaTime * 4);
-            if (t >= 1)
+            if (way.sqrMagnitude > 1e-4f) Face(her, way, f.DeltaTime * 4);
+            if (u >= 1)
             {
                 mantling = false;
                 her.Up = null;
@@ -504,7 +470,7 @@ namespace AstraPeak
         /// in it), all of her moves out along the rock's facing (flat). The trail's own gap holds only where your
         /// hands were; a bulge between them swallowed her (2026-12-12). More push at once; less, eased.
         /// </summary>
-        Vector3 OffRock(FrameContext f, Vector3 feet, Vector3 normal)
+        Vector3 OffRock(FrameContext f, Vector3 feet, Vector3 normal, Vector3 up)
         {
             var n = new Vector3(normal.x, 0, normal.z);
             if (n.sqrMagnitude < 1e-3f)
@@ -516,7 +482,7 @@ namespace AstraPeak
             float need = 0;
             foreach (float share in BodyHeights)
             {
-                var p = feet + Vector3.up * (herHeight * share);
+                var p = feet + up * (herHeight * share); // along her body, as it leans
                 // Only the rock she climbs: facing out, and no further out of her than she can be sunk in it (a
                 // boulder behind her back is not a reason to push her into it).
                 if (f.Raycast(p + n * RockProbe, -n, RockProbe + BodyDepth, out var hit) && Vector3.Dot(hit.normal, n) > 0.3f)
@@ -557,8 +523,24 @@ namespace AstraPeak
             return foot + Normal(t, Mathf.Max(0, back)) * wallGap.Value;
         }
 
-        /// <summary>How far off upright she leans on a slope, degrees.</summary>
+        /// <summary>How far off upright she leans back under a lip, or along a rope or a vine, degrees.</summary>
         const float MaxLean = 15f;
+        /// <summary>How far off upright she leans in along a slab (rock leaning back), degrees; steeper than this the
+        /// slope is nearly walked.</summary>
+        const float MaxSlabLean = 50f;
+
+        /// <summary>Her body's up on the rock: along its face (the world's up laid onto it), leaning in on a slab up to
+        /// <see cref="MaxSlabLean"/>, back under a lip only up to <see cref="MaxLean"/>. On a rope or a vine (no face)
+        /// along it, up to <see cref="MaxLean"/>.</summary>
+        static Vector3 BodyUp(Vector3 normal, Vector3 along)
+        {
+            if (normal.sqrMagnitude < 1e-4f)
+                return along.sqrMagnitude > 1e-4f ? Vector3.RotateTowards(Vector3.up, along.normalized, MaxLean * Mathf.Deg2Rad, 0) : Vector3.up;
+            normal.Normalize();
+            var face = Vector3.ProjectOnPlane(Vector3.up, normal);
+            if (face.sqrMagnitude < 1e-4f) return Vector3.up;
+            return Vector3.RotateTowards(Vector3.up, face.normalized, (normal.y > 0 ? MaxSlabLean : MaxLean) * Mathf.Deg2Rad, 0);
+        }
 
         static Vector3 Hands(ClimbTrail.Trail t, float along)
         {

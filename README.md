@@ -19,8 +19,10 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
   up from the ground. What she carries shows on her: a backpack on her back, the item she just took in
   her hand;
 - her own moves for handing over, picking up, climbing (hand over hand, at the pace she rises, so a hand
-  on the rock stays put on it) and climbing over the edge: a game pack of CC0 clips (`animpack/`; the
-  climb is this repository's own, `tools/make-climb-clip.py`), on whatever character she wears;
+  on the rock stays put on it, her body along the rock's face) and climbing over the edge (hands on the
+  edge, a knee up, standing up, moved by the same curves the clip was posed for): a game pack of CC0
+  clips (`animpack/`; the climb and the climb over are this repository's own, `tools/make-climb-clip.py`),
+  on whatever character she wears;
 - **PEAK's own climb, for her** (opt-in): switch capture on for PEAK in Astra (Parameters › Games),
   then climb. Each climb of 1.5 to 60 seconds (at most three per game run) is recorded from your scout
   — from a moment after you grab on, so the jump at the wall is not in it, and without your looking
