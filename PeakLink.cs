@@ -159,6 +159,9 @@ namespace AstraPeak
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
             fwd.Normalize();
             var side = Vector3.Cross(Vector3.up, fwd);
+            // Put down only while you stand on the ground: on a wall, a rope or mid-jump the spot in front of you
+            // is rock or a drop, and the thing would be lost. Into your slots in any case.
+            bool canPutDown = PeakPlayer.Grounded && !PeakPlayer.Climbing;
             for (int i = bag.Count - 1; i >= 0; i--)
             {
                 var thing = bag.At(i);
@@ -166,11 +169,11 @@ namespace AstraPeak
                 string to;
                 if (prefab != null && Inventory.HasRoomFor(prefab) && Inventory.Give(thing.Number, thing.Data, toHands: false) >= 0)
                     to = "your pockets";
-                else if (PeakWorld.Drop(thing.Number, thing.Data, PeakPlayer.Center + fwd * DropAhead + side * (0.4f * (i - 1.5f)) + Vector3.up * DropUp))
+                else if (canPutDown && PeakWorld.Drop(thing.Number, thing.Data, PeakPlayer.Center + fwd * DropAhead + side * (0.4f * (i - 1.5f)) + Vector3.up * DropUp))
                     to = "the ground at your feet";
                 else
                 {
-                    if (!toldStuck) log.LogWarning($"Astra Link for PEAK: she could not give back {thing.Id}: no free slot, and it could not be put down");
+                    if (!toldStuck) log.LogWarning($"Astra Link for PEAK: she could not give back {thing.Id}: no free slot, and {(canPutDown ? "it could not be put down" : "you are not on the ground to put it down by")}");
                     continue; // tried again later (giveBackWait)
                 }
                 bag.RemoveAt(i);
@@ -182,6 +185,11 @@ namespace AstraPeak
                 return;
             }
             toldStuck = true;
+            if (!canPutDown)
+            {
+                giveBackAt = Time.unscaledTime + GiveBackFirst; // waiting for you to stand on the ground: no backing off
+                return;
+            }
             giveBackAt = Time.unscaledTime + giveBackWait;
             giveBackWait = Mathf.Min(giveBackWait * 2, GiveBackMost);
         }
