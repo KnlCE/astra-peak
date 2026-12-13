@@ -121,8 +121,11 @@ namespace AstraPeak
         /// <summary>Her bag waits to go back to you (<see cref="Frame"/>), and when it is next tried.</summary>
         bool giveBack;
         float giveBackAt;
-        /// <summary>A give-back that could not place everything tries again this often, seconds.</summary>
-        const float GiveBackEvery = 2f;
+        /// <summary>A give-back that could not place everything tries again after this long, doubled each time
+        /// up to <see cref="GiveBackMost"/>, seconds; said in the log on its first failure only.</summary>
+        const float GiveBackFirst = 2f, GiveBackMost = 30f;
+        float giveBackWait;
+        bool toldStuck;
         /// <summary>What does not fit in your pockets is put down this far in front of you, metres, and this high.</summary>
         const float DropAhead = 0.8f, DropUp = 0.4f;
 
@@ -131,6 +134,8 @@ namespace AstraPeak
             if (bag.Count == 0 || giveBack) return;
             giveBack = true;
             giveBackAt = 0;
+            giveBackWait = GiveBackFirst;
+            toldStuck = false;
             log.LogInfo($"Astra Link for PEAK: her AI can no longer give your things back ({why}): she gives back the {bag.Count} she carries");
         }
 
@@ -149,7 +154,6 @@ namespace AstraPeak
                 return;
             }
             if (Time.unscaledTime < giveBackAt || Playing() != null || !PeakWorld.Alone) return;
-            giveBackAt = Time.unscaledTime + GiveBackEvery;
             var cam = Camera.main; // your view: what is put down lands where you look
             var fwd = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up) : Vector3.forward;
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
@@ -165,11 +169,21 @@ namespace AstraPeak
                 else if (PeakWorld.Drop(thing.Number, thing.Data, PeakPlayer.Center + fwd * DropAhead + side * (0.4f * (i - 1.5f)) + Vector3.up * DropUp))
                     to = "the ground at your feet";
                 else
-                    continue; // tried again in GiveBackEvery
+                {
+                    if (!toldStuck) log.LogWarning($"Astra Link for PEAK: she could not give back {thing.Id}: no free slot, and it could not be put down");
+                    continue; // tried again later (giveBackWait)
+                }
                 bag.RemoveAt(i);
                 log.LogInfo($"Astra Link for PEAK: she gave back {thing.Id} into {to}; her bag {bag.Count}/{HerBag.Places}");
             }
-            if (bag.Count == 0) giveBack = false;
+            if (bag.Count == 0)
+            {
+                giveBack = false;
+                return;
+            }
+            toldStuck = true;
+            giveBackAt = Time.unscaledTime + giveBackWait;
+            giveBackWait = Mathf.Min(giveBackWait * 2, GiveBackMost);
         }
 
         /// <summary>The game is closing: say the session ended, if anything still carries it.</summary>

@@ -161,14 +161,14 @@ namespace AstraPeak
         public static bool DestroyNetworked(GameObject item) => Peak.Run(DestroyGoM, null, item);
 
         /// <summary>Put an item of <paramref name="id"/> on the ground at <paramref name="at"/>, with its data,
-        /// through the network the way PEAK spawns its items (<c>PhotonNetwork.InstantiateItemRoom</c> of
-        /// <c>"0_Items/"</c> and the prefab's name). Only the room's host may; alone, that is you. False when
-        /// nothing was put down.</summary>
+        /// through the network the way PEAK drops one: <c>PhotonNetwork.InstantiateItemRoom</c> of the prefab's
+        /// bare name (it adds PEAK's item folder itself), then its data. Only the room's host may; alone, that is
+        /// you. False when nothing was put down.</summary>
         public static bool Drop(ushort id, object data, Vector3 at)
         {
             var prefab = Prefab(id);
             if (prefab == null || InstantiateItemRoomM == null || ItemType.ClrType == null) return false;
-            var placed = Peak.Call<GameObject>(InstantiateItemRoomM, null, null, "0_Items/" + prefab.gameObject.name, at, Quaternion.identity, true);
+            var placed = Peak.Call<GameObject>(InstantiateItemRoomM, null, null, prefab.gameObject.name, at, Quaternion.identity, true);
             if (placed == null) return false;
             var item = placed.GetComponent(ItemType.ClrType);
             if (item != null && data != null && !Peak.Run(SetItemDataM, item, data))
