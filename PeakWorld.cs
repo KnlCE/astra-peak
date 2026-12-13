@@ -22,6 +22,7 @@ namespace AstraPeak
         static readonly GameType ItemDatabaseType = GameType.Find("ItemDatabase");
         static readonly GameType ItemUIDataType = GameType.Find("ItemUIData");
         static readonly GameType BackpackType = GameType.Find("Backpack");
+        static readonly GameType ItemInstanceDataType = GameType.Find("ItemInstanceData");
 
         static readonly Member<ushort> ItemId = ItemType.Member<ushort>("itemID");
         static readonly Member<object> ItemData = ItemType.Member<object>("data");
@@ -35,6 +36,10 @@ namespace AstraPeak
         static readonly MethodInfo TryGetItemM = ItemType.ClrType == null ? null
             : Peak.Method(ItemDatabaseType, "TryGetItem", true, typeof(ushort), ItemType.ClrType.MakeByRefType());
         static readonly MethodInfo DestroyGoM = Peak.Method(PhotonNetworkType, "Destroy", true, typeof(GameObject));
+        static readonly MethodInfo InstantiateItemRoomM = Peak.Method(PhotonNetworkType, "InstantiateItemRoom", true,
+            typeof(string), typeof(Vector3), typeof(Quaternion), typeof(bool));
+        static readonly MethodInfo SetItemDataM = ItemInstanceDataType.ClrType == null ? null
+            : Peak.Method(ItemType, "SetItemInstanceDataRPC", false, ItemInstanceDataType.ClrType);
 
         /// <summary>
         /// You are alone in this run: your game hosts it (offline, or a room you made) and nobody else is
@@ -154,5 +159,21 @@ namespace AstraPeak
         /// <summary>Take a live item out of the run through the network (as PEAK does when you pick one up).
         /// Only the room's host may; in a run you are alone in, that is you.</summary>
         public static bool DestroyNetworked(GameObject item) => Peak.Run(DestroyGoM, null, item);
+
+        /// <summary>Put an item of <paramref name="id"/> on the ground at <paramref name="at"/>, with its data,
+        /// through the network the way PEAK spawns its items (<c>PhotonNetwork.InstantiateItemRoom</c> of
+        /// <c>"0_Items/"</c> and the prefab's name). Only the room's host may; alone, that is you. False when
+        /// nothing was put down.</summary>
+        public static bool Drop(ushort id, object data, Vector3 at)
+        {
+            var prefab = Prefab(id);
+            if (prefab == null || InstantiateItemRoomM == null || ItemType.ClrType == null) return false;
+            var placed = Peak.Call<GameObject>(InstantiateItemRoomM, null, null, "0_Items/" + prefab.gameObject.name, at, Quaternion.identity, true);
+            if (placed == null) return false;
+            var item = placed.GetComponent(ItemType.ClrType);
+            if (item != null && data != null && !Peak.Run(SetItemDataM, item, data))
+                Peak.Log?.Invoke($"{prefab.gameObject.name} put down without its data");
+            return true;
+        }
     }
 }

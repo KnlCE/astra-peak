@@ -22,6 +22,11 @@ namespace AstraPeak
 
         public bool Active => Target != null;
 
+        /// <summary>An errand was under way and its item is gone from the run (destroyed: Unity's null), with
+        /// nobody told yet.</summary>
+        public bool Lost => fetching && Target == null;
+        bool fetching;
+
         /// <summary>The brain brought her within reach of it.</summary>
         public bool Arrived;
 
@@ -37,6 +42,7 @@ namespace AstraPeak
         public void Fetch(Component item)
         {
             Target = item;
+            fetching = true;
             Arrived = false;
             Blocked = false;
             until = Time.time + FetchFor;
@@ -45,6 +51,7 @@ namespace AstraPeak
         public void Clear()
         {
             Target = null;
+            fetching = false;
             Arrived = false;
             Blocked = false;
         }

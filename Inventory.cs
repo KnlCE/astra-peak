@@ -80,6 +80,9 @@ namespace AstraPeak
             id = PeakWorld.IdOf(prefab);
             bool inHands = Selected == slot && CurrentItem.Get(Data.Get(LocalCharacter)) != null;
             if (!Peak.Run(emptySlotM, player, Slot.Some(slot), true)) return false;
+            // Only what really left your pockets goes into her bag: an EmptySlot that ran and changed nothing
+            // would make it a copy.
+            if (Peek(slot, out _, out _)) return false;
             if (inHands) Peak.Run(equipSlotM, items, Slot.Some(slot));
             Peak.Run(RefreshWeightM, items);
             return true;
@@ -88,7 +91,8 @@ namespace AstraPeak
         /// <summary>
         /// Put an item into your pockets (a backpack onto your back), with its data, the way PEAK puts a
         /// picked-up one there; into your hands when <paramref name="toHands"/> and you are not climbing.
-        /// The slot it went to, or -1 when there was no room (nothing changed).
+        /// The slot it went to; <see cref="SomeSlot"/> when PEAK took it but its slot could not be read (it is
+        /// yours all the same: never give it again); -1 when there was no room (nothing changed).
         /// </summary>
         public static int Give(ushort id, object data, bool toHands)
         {
@@ -109,8 +113,11 @@ namespace AstraPeak
             bool climbing = ClimbingAnything.Get(Data.Get(LocalCharacter));
             if (toHands && !climbing && slot != BackSlot && slot != 255) Peak.Run(equipSlotM, items, Slot.Some((byte)slot));
             Peak.Run(RefreshWeightM, items);
-            return slot == 255 ? -1 : slot;
+            return slot;
         }
+
+        /// <summary><see cref="Give"/>'s answer for an item PEAK took into a slot it did not say.</summary>
+        public const int SomeSlot = 255;
 
         /// <summary>A free pocket for an item of this id (a backpack: your back is free).</summary>
         public static bool HasRoomFor(Component prefab)

@@ -46,17 +46,12 @@ its normal), `isRopeClimbing` + `heldRope` + `ropePercent` (`Rope.climbingAPI.Ge
 CharacterAfflictions.statusSum`, `currentStatuses[STATUSTYPE]`: Injury, Hunger, Cold, Poison, Crab,
 Curse, Drowsy, Weight, Hot, Thorns, Spores, Web, Arrow, Petrify, FlyTrap.
 
-## The run (to do)
+## The runs
 
-**2026-12-11, first try: not run.** The test Astra (a debug daemon from `origin/main` + #712) came with an
-engine from 22.11, older than foundation 0.10.0: her model never appeared, so PEAK was not started. Also
-learned: the catalogue still installs astra.peak 0.3.2 on foundation 0.8.1 (0.3.3 on 0.10.0 is on its way
-through catalogue PR #41; in the index since serial 1796980903), and this probe needs 0.10.0 (`UseBones`, `HoldItem`): until then the run puts
-foundation 0.10.0 (astra-bepinex release `astra-gi.zip`, sha256 `c7ea81f8…`) into the profile beside the
-probe build.
+The probe needs foundation 0.10.0 or newer (`UseBones`, `HoldItem`).
 
 **2026-12-11, first run in the game (steps 1–4).** The catalogue's astra.peak 0.3.3 on
-foundation 0.10.0, the probe build swapped in, a debug Astra with the engine from main (11.12). Her model
+foundation 0.10.0, with the probe build in place of the released plugin. Her model
 appears: in the airport the foundation says "her: on screen … drawn 628 times". F6 and F7 put a copy of
 the item in her hand and the backpack on her back, but showed two faults, fixed and seen fixed in the same
 run: an item's copy carried an orange glove (each PEAK item has `Hand_R`/`Hand_L`, the points a scout holds
@@ -85,7 +80,7 @@ The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in t
 **2026-12-11, second run in the game.** What else the run showed:
 - **F8 is the foundation's own show/hide key** (`[General] Toggle`). The probe's take key was F8 too:
   she vanished, and in games-only mode the engine left 8 s later and never came back. The take key is F5
-  now; the engine leaving is the foundation's (reported to the games coordinator).
+  now; the engine leaving is the foundation's to fix.
 - **What she carries must show on her**: an item taken showed nowhere until F6/F7. The probe shows its
   bag's last backpack on her back and its last other item in her hand.
 - **Her bones, found in the game**: at rest +X her left, +Y up, +Z behind her (a backpack at −Z sat on her

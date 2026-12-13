@@ -97,6 +97,9 @@ namespace AstraPeak
                 .Tool("stop_work", _ => StopWork("asked"))
                 .OnFrame(Step);
             link.StopWork += why => StopWork(why);
+            // What she carries is yours: once her AI can no longer give it back (the session's end, "She may act
+            // in the game" off, the connection lost), she gives it back herself (Frame).
+            link.StopWork += why => GiveBackLater(why);
             // Her orders stand only while her AI may give them (Orders.Check); a switch turned off or the
             // session's end lifts them at once.
             orders.Allowed = () => link.Live && link.Grants.HasTool("move");
@@ -108,9 +111,65 @@ namespace AstraPeak
             {
                 // Work never outlives its permission; with the session gone there is nobody to tell.
                 if (work.Active) EndWork("stopped", tell: false);
+                work.Clear();
                 orders.Reset();
                 log.LogInfo($"Astra Link for PEAK ended ({why})");
+                GiveBackLater("ended");
             };
+        }
+
+        /// <summary>Her bag waits to go back to you (<see cref="Frame"/>), and when it is next tried.</summary>
+        bool giveBack;
+        float giveBackAt;
+        /// <summary>A give-back that could not place everything tries again this often, seconds.</summary>
+        const float GiveBackEvery = 2f;
+        /// <summary>What does not fit in your pockets is put down this far in front of you, metres, and this high.</summary>
+        const float DropAhead = 0.8f, DropUp = 0.4f;
+
+        void GiveBackLater(string why)
+        {
+            if (bag.Count == 0 || giveBack) return;
+            giveBack = true;
+            giveBackAt = 0;
+            log.LogInfo($"Astra Link for PEAK: her AI can no longer give your things back ({why}): she gives back the {bag.Count} she carries");
+        }
+
+        /// <summary>
+        /// Every frame, Link or not (<c>Plugin.Update</c>): a give-back that waits (<see cref="GiveBackLater"/>)
+        /// is done once you are on the mountain, alive and alone — each thing into a free slot of yours (a
+        /// backpack onto your back), what does not fit put down at your feet, all with its data. If her AI may act
+        /// again first, she keeps them: it can give them. A new run clears her bag anyway (<see cref="HerBag.Check"/>).
+        /// </summary>
+        public void Frame()
+        {
+            if (!giveBack) return;
+            if (bag.Count == 0 || link.Acts)
+            {
+                giveBack = false;
+                return;
+            }
+            if (Time.unscaledTime < giveBackAt || Playing() != null || !PeakWorld.Alone) return;
+            giveBackAt = Time.unscaledTime + GiveBackEvery;
+            var cam = Camera.main; // your view: what is put down lands where you look
+            var fwd = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up) : Vector3.forward;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            var side = Vector3.Cross(Vector3.up, fwd);
+            for (int i = bag.Count - 1; i >= 0; i--)
+            {
+                var thing = bag.At(i);
+                var prefab = thing.Prefab;
+                string to;
+                if (prefab != null && Inventory.HasRoomFor(prefab) && Inventory.Give(thing.Number, thing.Data, toHands: false) >= 0)
+                    to = "your pockets";
+                else if (PeakWorld.Drop(thing.Number, thing.Data, PeakPlayer.Center + fwd * DropAhead + side * (0.4f * (i - 1.5f)) + Vector3.up * DropUp))
+                    to = "the ground at your feet";
+                else
+                    continue; // tried again in GiveBackEvery
+                bag.RemoveAt(i);
+                log.LogInfo($"Astra Link for PEAK: she gave back {thing.Id} into {to}; her bag {bag.Count}/{HerBag.Places}");
+            }
+            if (bag.Count == 0) giveBack = false;
         }
 
         /// <summary>The game is closing: say the session ended, if anything still carries it.</summary>
@@ -297,6 +356,7 @@ namespace AstraPeak
             var picked = PeakWorld.PickedAs(item);
             if (PeakWorld.IsBackpack(picked) && bag.HasBackpack) return LinkResult.Refuse(LinkRefusal.LimitReached);
             orders.Follow(); // a "stay" before it: when she has it, she follows you again
+            if (work.Active) EndWork("stopped", tell: false); // a new errand replaces the old; this result says so
             work.Fetch(item);
             log.LogInfo($"Astra Link for PEAK: she goes for {Items.IdOf(picked)}, {Flat(item.transform.position - her):0.0} m away");
             return LinkResult.Done(new LinkData()
@@ -343,6 +403,11 @@ namespace AstraPeak
         /// (the item gone, no way to it, out of time).</summary>
         void WorkFrame()
         {
+            if (work.Lost)
+            {
+                EndWork("nothing_left"); // the item left the run before she got there
+                return;
+            }
             if (!work.Active)
             {
                 if (work.Arrived || work.Blocked) work.Clear(); // the item left the run under her
@@ -366,6 +431,11 @@ namespace AstraPeak
                 return;
             }
             var picked = PeakWorld.PickedAs(item);
+            if (PeakWorld.IsBackpack(picked) && bag.HasBackpack)
+            {
+                EndWork("bag_full"); // her back holds one, and she took one on the way
+                return;
+            }
             ushort number = PeakWorld.IdOf(picked);
             var data = PeakWorld.DataOf(item);
             // PEAK's own pickup: the item into the pockets with its data, then out of the run through the network

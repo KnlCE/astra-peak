@@ -88,7 +88,8 @@ namespace AstraPeak
                 if (scout != null) trails.Clear();
                 scout = now;
             }
-            if (bag.Check(now)) work.Clear(); // a new run: her bag and her errand are the old one's
+            if (now != null && bag.Check(now)) work.Clear(); // a new run: her bag and her errand are the old one's
+            link?.Frame();
             if (now != null) trails.Frame();
             looks?.Sync(bag);
             looks?.Frame();

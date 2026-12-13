@@ -92,6 +92,18 @@ namespace AstraPeak
         {
             var her = f.Her;
             ClimbSpeed = 0;
+            if (f.Player == null || !her.Placed)
+            {
+                // No scout (a loading screen, a new scene): a leap or a climb-over of the old one ends here.
+                if (mantling || leaping)
+                {
+                    mantling = leaping = false;
+                    her.Up = null;
+                    her.Facing = Level(her.Facing);
+                }
+                f.Default.Step(f);
+                return;
+            }
             if (mantling)
             {
                 Mantle(f);
@@ -100,11 +112,6 @@ namespace AstraPeak
             if (leaping)
             {
                 Fly(f);
-                return;
-            }
-            if (f.Player == null || !her.Placed)
-            {
-                f.Default.Step(f);
                 return;
             }
             orders.Check(PeakPlayer.LocalCharacter);

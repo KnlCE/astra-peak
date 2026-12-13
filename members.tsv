@@ -1,7 +1,8 @@
 # Every name this plugin reads in PEAK through Astra.Sdk.GameType, checked against an installed game:
 #   dotnet run --project ../astra-bepinex/tools/check-game-members -- check "<PEAK>/PEAK_Data/Managed" members.tsv
 # Methods with parameters (Player.AddItem, Player.EmptySlot, CharacterItems.EquipSlot, ItemDatabase.TryGetItem,
-# PhotonNetwork.Destroy, Optionable<byte>.Some) are looked up by Peak.Method; a missing one is in the probe's
+# PhotonNetwork.Destroy, PhotonNetwork.InstantiateItemRoom, Item.SetItemInstanceDataRPC, Optionable<byte>.Some) are
+# looked up by Peak.Method; a missing one is in the probe's
 # F10 line ("missing names").
 # Type                 Member                         Kind      ExpectedType
 Character              -                              type      -
@@ -45,6 +46,7 @@ Item                   UIData                         instance  object
 Item                   itemState                      instance  object
 Item                   isSecretlyOtherItemPrefab      instance  object
 ItemUIData             itemName                       instance  String
+ItemInstanceData       -                              type      -
 ItemDatabase           -                              type      -
 Backpack               groundMesh                     instance  GameObject
 Backpack               heldMesh                       instance  GameObject
