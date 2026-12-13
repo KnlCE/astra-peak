@@ -28,6 +28,16 @@ proxies = ["winhttp.dll"]
 [integration.capabilities]
 companion = ["presentation"]
 
+# Playing together with the player's own mods (astra-bepinex GAME-INTEGRATION-MANIFEST.md §7): a
+# launcher that reads this table can start PEAK under the player's own BepInEx (r2modman, Gale,
+# Thunderstore Mod Manager, or one in the game folder) and add Astra to it through the foundation's
+# chain loader, which the chain/** row below installs. A launcher that does not know the table plays
+# Astra on its own, as before. PEAK's mod managers install BepInExPack_PEAK: BepInEx 5.4 on Doorstop 4.
+[integration.mods]
+loader = "bepinex5"
+chain = "${profile}/chain/Astra.Chain.dll"
+chain_config = "${profile}/chain/chain.ini"   # the launcher writes it at every Play with mods
+
 # Astra Link (AstraPlugins spec/games/link-v1.md): what her AI may do here and what it is told. The
 # schemas are written by tools/make-schemas.py and checked by tools/check-link.py. astra/SKILL.md MUST
 # start with its frontmatter (name, description): without it Astra drops this whole table.
@@ -162,6 +172,10 @@ to = "${profile}/BepInEx/core/"
 [[files]]
 from = "BepInEx/plugins/**"        # the foundation (Astra/) AND this integration (AstraPeak/)
 to = "${profile}/BepInEx/plugins/"
+
+[[files]]
+from = "chain/**"                  # the foundation's chain loader (Astra.Chain.dll, Astra.Chain.Hooks.dll):
+to = "${profile}/chain/"           # used only by a Play with your mods, see [integration.mods]
 
 # Her game pack, into the companion's pack inbox: the engine imports it from there and deletes the file;
 # uninstalling PEAK takes the pack away again.

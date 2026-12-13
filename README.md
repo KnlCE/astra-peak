@@ -80,6 +80,15 @@ Astra fetches the latest release's `astra-gi.zip`, installs it into a profile of
 launches PEAK with it when you press Play — steps 1-4 below, done for you, including the Proton
 override. Integrations are not reviewed by Astra and are always shown as **Experimental**.
 
+### With your own mods
+
+If you play PEAK with mods from r2modman, Gale or Thunderstore Mod Manager, an Astra that knows
+how can start PEAK under your mod manager's BepInEx and add herself to it: your profile, your mods
+and their settings stay as they are, and Astra's own plugins keep their settings in Astra's
+profile. Pick the profile on PEAK's row in **Games**. Without that choice, or if your profile is
+gone or broken, Astra plays PEAK on her own, as before. This needs a mod manager's BepInEx 5.4
+(BepInExPack_PEAK); the integration declares it in `[integration.mods]` of `astra-gi.toml`.
+
 ## Install (by hand, until the Astra marketplace installs it)
 
 1. BepInEx 5 (x64) in the PEAK folder, from a mod manager ("BepInExPack" for PEAK) or by hand.
@@ -107,8 +116,10 @@ A tagged push (`v*`) builds and publishes `astra-gi.zip` to a GitHub release thr
 # once: unpack the pinned BepInEx release beside this repo's own Release build
 curl -LO https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip
 unzip BepInEx_win_x64_5.4.23.5.zip -d bepinex-dist
-# build the Astra foundation once (astra-bepinex/tools/pack.sh), then:
-tools/make-astra-gi.sh
+# the Astra foundation: its runner release, unpacked (BepInEx/plugins/Astra/ and chain/)
+curl -LO https://github.com/mihailinl/astra-bepinex/releases/download/v0.10.0/astra-gi.zip
+unzip astra-gi.zip -d foundation && rm astra-gi.zip
+FOUNDATION_DIR=foundation tools/make-astra-gi.sh
 ```
 
 The capture (`CaptureWhile`) needs the Astra SDK **0.8.0** (the project pins `[0.8.0,1)`), released
