@@ -48,7 +48,7 @@ namespace AstraPeak
         // A line in the game's log for each turn of her climb (on, over the top, off), so a report of how she
         // climbed can be read back; a few lines a climb, never one a frame.
         readonly System.Action<string> note;
-        float pushedMost;
+        float pushedMost, liftedMost;
         Vector3 from, to;
         float leapTime, leapDuration, apex;
         bool leaping;
@@ -59,8 +59,9 @@ namespace AstraPeak
         bool mantling;
         float mantleTime;
 
-        // How far she is pushed off the rock now beyond the trail's own gap (OffRock), eased back when less is needed.
-        float pushed;
+        // How far all of her is pushed off the rock now beyond the trail's own gap, and how far her feet are, her hands
+        // kept where they hold (OffRock); each eased back when less is needed.
+        float pushed, lifted;
 
         // Her climb: the trail she is on and how far along it (metres), and her height (for where her
         // hands are above her feet).
@@ -318,7 +319,7 @@ namespace AstraPeak
             on = t;
             hung = 0;
             at = 0;
-            pushed = pushedMost = 0;
+            pushed = pushedMost = lifted = liftedMost = 0;
             Note($"she takes up your climb: {t.Points.Count} points, {t.Length:0.0} m so far, its foot {new Vector3(d.x, 0, d.z).magnitude:0.0} m from her");
             return true;
         }
@@ -369,7 +370,7 @@ namespace AstraPeak
             // the way it goes): upright on a wall, leaning in on a slab, a little back under a lip. Upright on every
             // slope she stood off a slab at an angle, pushed out of it by up to a metre (2026-12-13).
             var up = BodyUp(Vector3.Lerp(normal, Normal(on, Mathf.Max(0, at - herHeight * handHeight.Value)), 0.5f), hands - feet);
-            feet = OffRock(f, feet, normal, up);
+            feet = OffRock(f, feet, normal, up, out up);
             her.Position = feet;
             her.Airborne = false;
             her.Up = Vector3.Slerp(her.Up ?? Vector3.up, up, Mathf.Clamp01(f.DeltaTime * 4));
@@ -405,12 +406,12 @@ namespace AstraPeak
                     over.y = 0;
                     if (over.magnitude > MantleReach)
                     {
-                        Note($"at the top: ground {over.magnitude:0.0} m on from the edge, she leaps there (pushed off the rock at most {pushedMost:0.00} m)");
+                        Note($"at the top: ground {over.magnitude:0.0} m on from the edge, she leaps there (off the rock: all of her at most {pushedMost:0.00} m, her feet at most {liftedMost:0.00} m)");
                         // nothing to stand on just over the edge, and where you got off is further: a leap there
                         if (!LeapClear(f, land)) Off(f, player);
                         return;
                     }
-                    Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (pushed off the rock at most {pushedMost:0.00} m)");
+                    Note($"over the edge: from {her.Position.ToString("F1")} up {land.y - her.Position.y:0.0} m and {over.magnitude:0.0} m on, onto ground {Vector3.Distance(land, exit.Value):0.0} m from where you got off (off the rock: all of her at most {pushedMost:0.00} m, her feet at most {liftedMost:0.00} m)");
                     f.Cues.Trigger("climb_up");
                     from = her.Position;
                     to = land;
@@ -492,40 +493,62 @@ namespace AstraPeak
         }
 
         /// <summary>
-        /// Her body out of the rock: at her knees, hips and chest a ray from a metre and a half out comes back
+        /// Her body out of the rock: at her knees, hips, chest and head a ray from a metre and a half out comes back
         /// toward the rock; where the rock there is closer than <see cref="BodyDepth"/> in front of her (or she is
-        /// in it), all of her moves out along the rock's facing (flat). The trail's own gap holds only where your
-        /// hands were; a bulge between them swallowed her (2026-12-12). More push at once; less, eased.
+        /// in it), she comes out of it along the rock's facing (flat). The trail's own gap holds only where your
+        /// hands were; a bulge between them swallowed her (2026-12-12). As a climber over a bulge: her FEET come
+        /// out and she leans in, her hands kept where they hold (<paramref name="axis"/>: her body from her feet
+        /// to them); only what that cannot clear moves all of her out. All of her out left her hands in the air
+        /// over every bulge (2026-12-13). More at once; less, eased.
         /// </summary>
-        Vector3 OffRock(FrameContext f, Vector3 feet, Vector3 normal, Vector3 up)
+        Vector3 OffRock(FrameContext f, Vector3 feet, Vector3 normal, Vector3 up, out Vector3 axis)
         {
+            axis = up;
             var n = new Vector3(normal.x, 0, normal.z);
             if (n.sqrMagnitude < 1e-3f)
             {
-                pushed = 0;
+                pushed = lifted = 0;
                 return feet;
             }
             n.Normalize();
-            float need = 0;
-            foreach (float share in BodyHeights)
+            float reach = herHeight * handHeight.Value;
+            float lift = 0, rest = 0;
+            for (int pass = 0; pass < 2; pass++)
             {
-                var p = feet + up * (herHeight * share); // along her body, as it leans
-                // Only the rock she climbs: facing out, and no further out of her than she can be sunk in it (a
-                // boulder behind her back is not a reason to push her into it).
-                if (f.Raycast(p + n * RockProbe, -n, RockProbe + BodyDepth, out var hit) && Vector3.Dot(hit.normal, n) > 0.3f)
+                foreach (float share in BodyHeights)
                 {
+                    var p = feet + up * (herHeight * share); // along her body, as it leans
+                    // Only the rock she climbs: facing out, and no further out of her than she can be sunk in it (a
+                    // boulder behind her back is not a reason to push her into it).
+                    if (!f.Raycast(p + n * RockProbe, -n, RockProbe + BodyDepth, out var hit) || Vector3.Dot(hit.normal, n) <= 0.3f) continue;
                     float sunk = RockProbe - hit.distance;
-                    if (sunk < MaxSunk) need = Mathf.Max(need, sunk + BodyDepth);
+                    if (sunk >= MaxSunk) continue;
+                    float need = sunk + BodyDepth;
+                    // Her feet out by x, her hands held: this height of her comes out by x × (1 − its share of her reach).
+                    float k = Mathf.Max(0, 1 - herHeight * share / reach);
+                    if (pass == 0) { if (k >= 0.3f) lift = Mathf.Max(lift, need / k); }
+                    else rest = Mathf.Max(rest, need - lift * k);
                 }
+                if (pass == 0) lift = Mathf.Min(lift, MaxLift);
             }
-            pushed = need > pushed ? need : Mathf.MoveTowards(pushed, need, f.DeltaTime * 0.8f);
+            lifted = lift > lifted ? lift : Mathf.MoveTowards(lifted, lift, f.DeltaTime * 0.8f);
+            pushed = rest > pushed ? rest : Mathf.MoveTowards(pushed, rest, f.DeltaTime * 0.8f);
+            liftedMost = Mathf.Max(liftedMost, lifted);
             pushedMost = Mathf.Max(pushedMost, pushed);
-            return feet + n * pushed;
+            if (lifted > 1e-3f)
+            {
+                // Leaning in from her feet to where her hands were: never more than a slab's lean off upright.
+                var lean = up * reach - n * lifted;
+                if (lean.sqrMagnitude > 1e-4f) axis = Vector3.RotateTowards(Vector3.up, lean.normalized, MaxSlabLean * Mathf.Deg2Rad, 0);
+            }
+            return feet + n * (lifted + pushed);
         }
 
         static readonly float[] BodyHeights = { 0.25f, 0.5f, 0.8f, 0.95f }; // knees, hips, chest, head
         /// <summary>How far her body reaches toward the rock from her middle, metres; how far out the rays start.</summary>
         const float BodyDepth = 0.2f, RockProbe = 1.5f;
+        /// <summary>The furthest her feet come off the rock while her hands hold on, metres.</summary>
+        const float MaxLift = 1.2f;
         /// <summary>Rock further out of her middle than this is something else, not the face she is on, metres.</summary>
         const float MaxSunk = 0.8f;
 
@@ -533,7 +556,7 @@ namespace AstraPeak
         void Off(FrameContext f, PlayerInfo player)
         {
             on = null;
-            pushed = 0;
+            pushed = lifted = 0;
             f.Her.Up = null;
             if (player.Grounded && SpotNear(f, player.Feet, player.Forward, f.Follow.KeepDistance, out var spot) && LeapClear(f, spot)) return;
             f.Hold(player.Feet);
