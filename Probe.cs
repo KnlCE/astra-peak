@@ -179,7 +179,7 @@ namespace AstraPeak
                 return;
             }
             var you = Center.Get(c);
-            // Only HER hand, above you and within reach (Nikita, 2026-12-11: a pull from nowhere, or from
+            // Only HER hand, above you and within reach (2026-12-11: a pull from nowhere, or from
             // below, is a cheat), for HelpPull seconds, then not again for HelpRest.
             if (!astra.TryBone("rightHand", out var point, out _) || point.y < you.y + 0.1f || (point - you).magnitude > HelpReach)
             {
