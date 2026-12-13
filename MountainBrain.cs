@@ -119,11 +119,15 @@ namespace AstraPeak
                 return;
             }
             // On your climb she finishes it (or leaves it when you fall): no order takes her off the rock.
-            if (on != null || (PeakPlayer.Climbing && orders.Current != Orders.Mode.Stay && Board(her)))
+            var take = on == null && orders.Current != Orders.Mode.Stay ? ClimbToTake(her, player) : null;
+            if (on != null || (take != null && Board(her, take)))
             {
                 Climb(f, player);
                 return;
             }
+            // Your climb starts further off than she takes it up from: she walks to its foot first. She stood where she
+            // was until you were up, then leapt or vanished up to you (2026-12-13).
+            if (take != null && Approach(f, take)) return;
             var gap = player.Feet - her.Position;
             float flat = new Vector3(gap.x, 0, gap.z).magnitude;
 
@@ -305,14 +309,64 @@ namespace AstraPeak
             if (t >= 1) leaping = false;
         }
 
-        /// <summary>Take up your climb when she stands near where it starts and you are well up it.</summary>
-        bool Board(Her her)
+        /// <summary>The climb she may take up: yours while you are on it; or, once you got off over its top and stand
+        /// near there, the whole of it, while she is still below its top and has not climbed it yet.</summary>
+        ClimbTrail.Trail ClimbToTake(Her her, PlayerInfo player)
         {
             var t = trails.Latest;
-            if (t == null || !t.Open || t.Points.Count < 2 || t.Length < behind.Value + 0.5f) return false;
-            // Only a climb UP: her feet are where your hands were her reach back along it, which on a climb down is
-            // above her hands. Down a wall she waits at the top and leaps down to you when you stand.
-            if (t.Points[t.Points.Count - 1].Now().y - t.Points[0].Now().y < behind.Value) return false;
+            if (t == null || ReferenceEquals(t, climbed) || !Climbable(t)) return null;
+            if (t.Open) return PeakPlayer.Climbing ? t : null;
+            if (t.Exit.HasValue && player.Grounded && !PeakPlayer.Climbing && Vector3.Distance(player.Feet, t.Exit.Value) < TakeAfterTop
+                && her.Position.y < t.Exit.Value.y - 1f)
+                return t;
+            return null;
+        }
+
+        /// <summary>A climb UP, long enough to follow: her feet are where your hands were her reach back along it, which
+        /// on a climb down is above her hands. Down a wall she waits at the top and leaps down to you when you stand.</summary>
+        bool Climbable(ClimbTrail.Trail t) =>
+            t.Points.Count >= 2 && t.Length >= behind.Value + 0.5f
+            && t.Points[t.Points.Count - 1].Now().y - t.Points[0].Now().y >= behind.Value;
+
+        /// <summary>The climb she finished last: she does not take it up again from the top.</summary>
+        ClimbTrail.Trail climbed;
+        /// <summary>The climb whose foot she is walking to (one note a climb).</summary>
+        ClimbTrail.Trail approaching;
+        /// <summary>How near where you got off over the top you stand for her to take up the whole climb, metres; how far
+        /// off (flat) and how far above or below her a climb's foot may be for her to walk to it.</summary>
+        const float TakeAfterTop = 8f, ApproachReach = 20f, ApproachHeight = 4f;
+
+        /// <summary>A step toward the foot of <paramref name="t"/>, on the ground; false (nothing done) when it is too
+        /// far, or a wall or a drop is in the way — then she does as before (waits, or the follower).</summary>
+        bool Approach(FrameContext f, ClimbTrail.Trail t)
+        {
+            var her = f.Her;
+            var to = Feet(t, 0) - her.Position;
+            float rise = to.y;
+            to.y = 0;
+            float dist = to.magnitude;
+            if (dist > ApproachReach || Mathf.Abs(rise) > ApproachHeight || dist < 1e-3f) return false;
+            var dir = to / dist;
+            float step = WalkSpeed * f.DeltaTime;
+            if (f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
+                f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _))
+                return false;
+            if (!f.GroundBelow(her.Position + dir * step + Vector3.up, 2.5f, out var hit) || Mathf.Abs(hit.point.y - her.Position.y) > 0.6f)
+                return false;
+            if (!ReferenceEquals(approaching, t))
+            {
+                approaching = t;
+                Note($"she walks to the foot of your climb, {dist:0.0} m off");
+            }
+            her.Position = hit.point;
+            her.Airborne = false;
+            Face(her, dir, f.DeltaTime);
+            return true;
+        }
+
+        /// <summary>Take up <paramref name="t"/> when she stands near where it starts.</summary>
+        bool Board(Her her, ClimbTrail.Trail t)
+        {
             var foot = Feet(t, 0);
             var d = foot - her.Position;
             if (new Vector3(d.x, 0, d.z).magnitude > BoardReach || Mathf.Abs(d.y) > BoardHeight) return false;
@@ -369,14 +423,14 @@ namespace AstraPeak
             // Her body along the rock's face, as a climber's (and a big game's climber, turned to the surface, not to
             // the way it goes): upright on a wall, leaning in on a slab, a little back under a lip. Upright on every
             // slope she stood off a slab at an angle, pushed out of it by up to a metre (2026-12-13).
-            var up = BodyUp(Vector3.Lerp(normal, Normal(on, Mathf.Max(0, at - herHeight * handHeight.Value)), 0.5f), hands - feet);
+            var up = ToHands(BodyUp(Vector3.Lerp(normal, Normal(on, Mathf.Max(0, at - herHeight * handHeight.Value)), 0.5f), hands - feet), feet, hands, normal);
             feet = OffRock(f, feet, normal, up, out up);
             her.Position = feet;
             her.Airborne = false;
             her.Up = Vector3.Slerp(her.Up ?? Vector3.up, up, Mathf.Clamp01(f.DeltaTime * 4));
             var face = Vector3.ProjectOnPlane(-normal, her.Up.Value);
             if (normal.sqrMagnitude < 1e-4f || face.sqrMagnitude < 1e-4f) face = Vector3.ProjectOnPlane(player.Forward, her.Up.Value);
-            Face(her, face, f.DeltaTime * 5); // turned to the rock at once, not climbing it sideways for a second
+            FaceAlong(her, face, f.DeltaTime * 5); // turned to the rock at once, not climbing it sideways for a second
             if (!on.Open && at >= on.Length - 0.02f)
             {
                 // The top: over the edge (her animation set's climb_up plays while she is moved by the same curves it was
@@ -399,6 +453,7 @@ namespace AstraPeak
                 }
                 hung = 0;
                 var trail = on;
+                climbed = trail;
                 on = null;
                 if (exit.HasValue && OverEdge(f, edge, exit.Value, into, out var land))
                 {
@@ -484,11 +539,12 @@ namespace AstraPeak
             her.Position = from + way * MantleOver(u) + Vector3.up * ((to.y - from.y) * MantleRise(u));
             her.Airborne = false;
             her.Up = Vector3.Slerp(her.Up ?? Vector3.up, Vector3.up, Mathf.Clamp01(f.DeltaTime * 6));
-            if (way.sqrMagnitude > 1e-4f) Face(her, way, f.DeltaTime * 4);
+            if (way.sqrMagnitude > 1e-4f) FaceAlong(her, way, f.DeltaTime * 4);
             if (u >= 1)
             {
                 mantling = false;
                 her.Up = null;
+                her.Facing = Level(her.Facing);
             }
         }
 
@@ -558,6 +614,7 @@ namespace AstraPeak
             on = null;
             pushed = lifted = 0;
             f.Her.Up = null;
+            f.Her.Facing = Level(f.Her.Facing);
             if (player.Grounded && SpotNear(f, player.Feet, player.Forward, f.Follow.KeepDistance, out var spot) && LeapClear(f, spot)) return;
             f.Hold(player.Feet);
         }
@@ -578,7 +635,7 @@ namespace AstraPeak
         const float MaxLean = 15f;
         /// <summary>How far off upright she leans in along a slab (rock leaning back), degrees; steeper than this the
         /// slope is nearly walked.</summary>
-        const float MaxSlabLean = 50f;
+        const float MaxSlabLean = 60f;
 
         /// <summary>Her body's up on the rock: along its face (the world's up laid onto it), leaning in on a slab up to
         /// <see cref="MaxSlabLean"/>, back under a lip only up to <see cref="MaxLean"/>. On a rope or a vine (no face)
@@ -591,6 +648,24 @@ namespace AstraPeak
             var face = Vector3.ProjectOnPlane(Vector3.up, normal);
             if (face.sqrMagnitude < 1e-4f) return Vector3.up;
             return Vector3.RotateTowards(Vector3.up, face.normalized, (normal.y > 0 ? MaxSlabLean : MaxLean) * Mathf.Deg2Rad, 0);
+        }
+
+        /// <summary>Her body from her feet straight to where her hands hold (the trail's own points, off the rock by the
+        /// gap), not along the face at her feet: over a rounded top the rock falls away from that line, and her hands,
+        /// up her body, were in the air above it (2026-12-13). Only up and down the face: a trail that goes sideways
+        /// does not tip her sideways. Leaning in up to <see cref="MaxSlabLean"/>, back up to <see cref="MaxLean"/>;
+        /// where her middle then meets the rock, OffRock brings her feet out, her hands kept.</summary>
+        static Vector3 ToHands(Vector3 faceUp, Vector3 feet, Vector3 hands, Vector3 normal)
+        {
+            var n = new Vector3(normal.x, 0, normal.z);
+            if (n.sqrMagnitude < 1e-3f) return faceUp;
+            n.Normalize();
+            var chord = hands - feet;
+            var across = Vector3.Cross(Vector3.up, n);
+            chord -= across * Vector3.Dot(chord, across);
+            if (chord.sqrMagnitude < 0.25f) return faceUp;
+            bool leansIn = Vector3.Dot(new Vector3(chord.x, 0, chord.z), n) < 0;
+            return Vector3.RotateTowards(Vector3.up, chord.normalized, (leansIn ? MaxSlabLean : MaxLean) * Mathf.Deg2Rad, 0);
         }
 
         static Vector3 Hands(ClimbTrail.Trail t, float along)
@@ -687,6 +762,25 @@ namespace AstraPeak
                 return;
             work.Blocked = true;
             f.Hold(target);
+        }
+
+        /// <summary>Turns her as <see cref="Face"/> does (its level part), then lays her facing onto her body's up. The
+        /// engine takes her facing as her FULL forward once she has an up, and makes the up square to it: a level facing
+        /// stood her upright on every slope whatever lean she was given, and her hands were in the air (2026-12-13).</summary>
+        static void FaceAlong(Her her, Vector3 toward, float dt)
+        {
+            her.Facing = Level(her.Facing);
+            Face(her, toward, dt);
+            if (!her.Up.HasValue) return;
+            var full = Vector3.ProjectOnPlane(her.Facing, her.Up.Value);
+            if (full.sqrMagnitude > 1e-4f) her.Facing = full.normalized;
+        }
+
+        /// <summary>The level part of a facing, unit length (straight ahead when it has none).</summary>
+        static Vector3 Level(Vector3 facing)
+        {
+            facing.y = 0;
+            return facing.sqrMagnitude > 1e-6f ? facing.normalized : Vector3.forward;
         }
 
         static void Face(Her her, Vector3 toward, float dt)

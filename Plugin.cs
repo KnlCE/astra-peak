@@ -81,10 +81,12 @@ namespace AstraPeak
         void Update()
         {
             var now = PeakPlayer.LocalCharacter;
-            if (!ReferenceEquals(now, scout))
+            // A new scout (a new run): your old climbs are another mountain's. A frame with no scout at all is not
+            // one: it dropped her climb halfway up a wall (2026-12-13).
+            if (now != null && !ReferenceEquals(now, scout))
             {
+                if (scout != null) trails.Clear();
                 scout = now;
-                trails.Clear(); // a new scout (a new run): your old climbs are another mountain's
             }
             if (bag.Check(now)) work.Clear(); // a new run: her bag and her errand are the old one's
             if (now != null) trails.Frame();
