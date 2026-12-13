@@ -1,11 +1,11 @@
 #!/bin/bash
 # Lay out astra-gi.zip LOCALLY exactly as GAME-INTEGRATION-MANIFEST.md §3/§5 describe, from a local
-# foundation build and a local BepInEx distribution — no CI needed to test the layout.
+# foundation runner release and a local BepInEx distribution — no CI needed to test the layout.
 #
 # Usage: tools/make-astra-gi.sh
 #   FOUNDATION_DIR=<dir>   the foundation's runner release (astra-bepinex's astra-gi.zip) unpacked:
 #                          its BepInEx/plugins/Astra/ and its chain/ are taken from there
-#                          (default: ../astra-bepinex/artifacts/foundation-mono)
+#                          (default: ./foundation)
 #   BEPINEX_DIST=<dir>     an unpacked BepInEx_win_x64_5.4.23.5.zip (default: ./bepinex-dist)
 #   CONFIG=<Debug|Release> this repo's own build configuration to ship (default: Release)
 #
@@ -19,11 +19,11 @@ PLUGIN_FOLDER=AstraPeak
 TFM=netstandard2.1
 CONFIG=${CONFIG:-Release}
 
-FOUNDATION_DIR=${FOUNDATION_DIR:-../astra-bepinex/artifacts/foundation-mono}
+FOUNDATION_DIR=${FOUNDATION_DIR:-foundation}
 BEPINEX_DIST=${BEPINEX_DIST:-./bepinex-dist}
 
 for need in "$FOUNDATION_DIR/BepInEx/plugins/Astra/Astra.Unity.dll" "$FOUNDATION_DIR/chain/Astra.Chain.dll" "$FOUNDATION_DIR/chain/Astra.Chain.Hooks.dll" "$BEPINEX_DIST/BepInEx/core/BepInEx.dll" "bin/$CONFIG/$TFM/$ASSEMBLY_NAME.dll"; do
-  [ -f "$need" ] || { echo "make-astra-gi.sh: missing '$need' — build the foundation (tools/pack.sh in astra-bepinex), unpack BepInEx into BEPINEX_DIST, and 'dotnet build -c $CONFIG' this repo first" >&2; exit 1; }
+  [ -f "$need" ] || { echo "make-astra-gi.sh: missing '$need' — unpack the foundation's runner release (astra-bepinex's astra-gi.zip) into FOUNDATION_DIR and BepInEx into BEPINEX_DIST, and 'dotnet build -c $CONFIG' this repo first" >&2; exit 1; }
 done
 
 OUT=$(mktemp -d)
