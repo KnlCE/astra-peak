@@ -66,6 +66,8 @@ namespace AstraPeak
         // hands are above her feet).
         ClimbTrail.Trail on;
         float at, herHeight = 1.5f;
+        /// <summary>How long she has held on at the end of a climb you left, seconds.</summary>
+        float hung;
 
         /// <summary>She is on a wall, a rope or a vine (her animation set's <c>climbing</c>).</summary>
         public bool Climbing => on != null;
@@ -314,6 +316,7 @@ namespace AstraPeak
             var d = foot - her.Position;
             if (new Vector3(d.x, 0, d.z).magnitude > BoardReach || Mathf.Abs(d.y) > BoardHeight) return false;
             on = t;
+            hung = 0;
             at = 0;
             pushed = pushedMost = 0;
             Note($"she takes up your climb: {t.Points.Count} points, {t.Length:0.0} m so far, its foot {new Vector3(d.x, 0, d.z).magnitude:0.0} m from her");
@@ -380,9 +383,23 @@ namespace AstraPeak
                 // follower takes her for falling and teleports her after 3 s (2026-12-12).
                 var exit = on.Exit;
                 var into = -Normal(on, at);
+                var edge = Hands(on, on.Length);
+                // You got off somewhere else (you slipped, or slid down with no stamina left, and went up another
+                // way). Standing at the height of her edge or above it: over it, if there is ground just over it.
+                // Still on the rock: she holds on where you let go a while, for your next grab back on her climb
+                // (ClimbTrail goes on with it from there), not leap or vanish up to you (2026-12-13).
+                if (!exit.HasValue)
+                {
+                    if (player.Grounded && !PeakPlayer.Climbing && player.Feet.y > edge.y - ClimbTrail.TopBelowHands
+                        && JustOver(f, edge, into, out var top))
+                        exit = top;
+                    else if (PeakPlayer.Climbing && (hung += f.DeltaTime) < HangFor)
+                        return;
+                }
+                hung = 0;
                 var trail = on;
                 on = null;
-                if (exit.HasValue && OverEdge(f, Hands(trail, trail.Length), exit.Value, into, out var land))
+                if (exit.HasValue && OverEdge(f, edge, exit.Value, into, out var land))
                 {
                     var over = land - her.Position;
                     over.y = 0;
@@ -403,7 +420,7 @@ namespace AstraPeak
                 else
                 {
                     her.Up = null;
-                    Note(exit.HasValue ? $"at the top: no ground she can stand on within {MantleSpot} m of where you got off, she comes to you" : "at the top: you did not get off over it, she comes to you");
+                    Note(exit.HasValue ? $"at the top: no ground she can stand on within {MantleSpot} m of where you got off, she comes to you" : $"at the end of your climb: you did not get off over it ({(PeakPlayer.Climbing ? $"still climbing after {HangFor:0} s" : "no ground just over it")}), she comes to you");
                     Off(f, player);
                 }
             }
@@ -419,13 +436,7 @@ namespace AstraPeak
         {
             into.y = 0;
             if (into.sqrMagnitude < 1e-4f) into = exit - edge;
-            into.y = 0;
-            if (into.sqrMagnitude > 1e-4f && f.GroundBelow(edge + into.normalized * OverInto + Vector3.up, 2f, out var near)
-                && Mathf.Abs(near.point.y - edge.y) < 0.8f)
-            {
-                land = near.point;
-                return true;
-            }
+            if (JustOver(f, edge, into, out land)) return true;
             if (f.GroundBelow(exit + Vector3.up, 2f, out var hit))
             {
                 land = hit.point;
@@ -433,6 +444,22 @@ namespace AstraPeak
             }
             return f.TrySpotNear(exit, into.sqrMagnitude > 1e-4f ? into : Vector3.forward, MantleSpot, out land);
         }
+
+        /// <summary>Ground just over <paramref name="edge"/> (<see cref="OverInto"/> on, <paramref name="into"/> the
+        /// rock), near the edge's own height: where her climb over ends standing.</summary>
+        static bool JustOver(FrameContext f, Vector3 edge, Vector3 into, out Vector3 land)
+        {
+            land = default;
+            into.y = 0;
+            if (into.sqrMagnitude < 1e-4f || !f.GroundBelow(edge + into.normalized * OverInto + Vector3.up, 2f, out var near)
+                || Mathf.Abs(near.point.y - edge.y) >= 0.8f)
+                return false;
+            land = near.point;
+            return true;
+        }
+
+        /// <summary>How long she holds on where you let go while you are still on the rock, seconds.</summary>
+        const float HangFor = 8f;
 
         /// <summary>How far from where you got off she looks for ground to stand on, metres; how far from the edge
         /// that may be and still be climbed over (further, she leaps); how far past the edge her climb over ends.</summary>
@@ -514,12 +541,13 @@ namespace AstraPeak
 
         /// <summary>Her feet when her hands are <paramref name="along"/> metres up the trail: where your hands
         /// were her reach further down it — on the rock's own face, so a slope that leans back does not swallow
-        /// her as a point straight below would — off the rock by the gap. Below the trail's first point,
-        /// straight down from it.</summary>
+        /// her as a point straight below would — off the rock by the gap. Below the trail's first point, on down
+        /// the face it starts on: straight down a slab is inside it, and she was pushed a metre out of it each
+        /// time she took up a climb (2026-12-13).</summary>
         Vector3 Feet(ClimbTrail.Trail t, float along)
         {
             float back = along - herHeight * handHeight.Value;
-            var foot = back >= 0 ? Hands(t, back) : Hands(t, 0) + Vector3.up * back;
+            var foot = back >= 0 ? Hands(t, back) : Hands(t, 0) + BodyUp(Normal(t, 0), Vector3.up) * back;
             return foot + Normal(t, Mathf.Max(0, back)) * wallGap.Value;
         }
 

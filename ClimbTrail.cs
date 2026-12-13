@@ -13,8 +13,9 @@ namespace AstraPeak
     /// got off at the top (your feet, once you stand) ends the trail.
     /// <para>
     /// Every point is one your scout really held, so she never climbs where nobody can. A new climb (you
-    /// grab rock again more than <see cref="NewClimbGap"/> from where the last one ended) starts a new trail;
-    /// the last two are kept, so she can finish the one she is on while you start the next.
+    /// got off at the top, or grab rock more than <see cref="NewClimbGap"/> from the last trail) starts a new
+    /// trail; climbing back down your own holds takes them off it again. The last <see cref="Kept"/> are kept,
+    /// so she can finish the one she is on while you start the next.
     /// </para>
     /// </summary>
     sealed class ClimbTrail
@@ -30,6 +31,8 @@ namespace AstraPeak
         public const float TopBelowHands = 1.2f;
         /// <summary>A trail longer than this keeps only its newest points.</summary>
         const int MaxPoints = 2000;
+        /// <summary>How many climbs are kept: the one she is on stays while you start the next ones.</summary>
+        const int Kept = 4;
 
         public enum Kind { Wall, Rope, Vine }
 
@@ -105,17 +108,20 @@ namespace AstraPeak
             }
             var trail = Latest;
             var at = point.Now();
-            // A grab after you got off at the top, or well below where the last climb ended (you dropped back and
-            // climb it again), is a new climb: continuing the old trail made it up, down, up again, and she climbed
-            // the wall over and over after you (2026-12-13, 59 points and 22.9 m on a 3 m wall).
-            if (trail == null || (!trail.Open && (trail.Points.Count == 0 || trail.Exit != null
-                || at.y < trail.Points[trail.Points.Count - 1].Now().y - TopBelowHands
-                || Vector3.Distance(trail.Points[trail.Points.Count - 1].Now(), at) > NewClimbGap)))
+            // A grab after you got off at the top is a new climb, and so is one away from the last trail: continuing
+            // the old trail over the top and back up made it up, down, up again, and she climbed the wall over and
+            // over after you (2026-12-13, 59 points and 22.9 m on a 3 m wall). A grab back on it lower down (you
+            // slipped, or dropped back) goes on with it, cut back to there (Retrace below): she stays on the climb.
+            if (trail == null || (!trail.Open && (trail.Points.Count == 0 || trail.Exit != null || Nearest(trail, at) > NewClimbGap)))
             {
                 trail = new Trail();
                 trails.Add(trail);
-                if (trails.Count > 2) trails.RemoveAt(0);
+                if (trails.Count > Kept) trails.RemoveAt(0);
             }
+            // You grab it again lower down (you slipped, or slid with no stamina left): it goes on from its point
+            // nearest your hands, not from the top down to them.
+            if (!trail.Open && trail.Points.Count > 0 && at.y < trail.Points[trail.Points.Count - 1].Now().y - Spacing * 0.5f)
+                CutAfter(trail, NearestIndex(trail, at));
             trail.Open = true;
             trail.Exit = null;
             if (trail.Points.Count > 0)
@@ -142,6 +148,35 @@ namespace AstraPeak
             }
         }
 
+        /// <summary>How far <paramref name="at"/> is from the nearest point of <paramref name="trail"/>, metres.</summary>
+        static float Nearest(Trail trail, Vector3 at)
+        {
+            int i = NearestIndex(trail, at);
+            return i < 0 ? float.MaxValue : Vector3.Distance(trail.Points[i].Now(), at);
+        }
+
+        /// <summary>The index of <paramref name="trail"/>'s point nearest <paramref name="at"/>; -1 when it has none.</summary>
+        static int NearestIndex(Trail trail, Vector3 at)
+        {
+            int best = -1;
+            float most = float.MaxValue;
+            for (int i = 0; i < trail.Points.Count; i++)
+            {
+                float d = Vector3.Distance(trail.Points[i].Now(), at);
+                if (d < most) { most = d; best = i; }
+            }
+            return best;
+        }
+
+        /// <summary>Drops every point of <paramref name="trail"/> after point <paramref name="j"/>.</summary>
+        static void CutAfter(Trail trail, int j)
+        {
+            int keep = j + 1;
+            if (keep <= 0 || keep >= trail.Points.Count) return;
+            trail.Points.RemoveRange(keep, trail.Points.Count - keep);
+            trail.Along.RemoveRange(keep, trail.Along.Count - keep);
+        }
+
         /// <summary>Back down over your own holds: cut the trail back to the newest earlier point near
         /// <paramref name="at"/> and say so; false when no earlier point is near (a new way down, kept).</summary>
         static bool Retrace(Trail trail, Vector3 at)
@@ -149,9 +184,7 @@ namespace AstraPeak
             for (int j = trail.Points.Count - 2; j >= 0; j--)
             {
                 if (Vector3.Distance(trail.Points[j].Now(), at) >= Spacing * 2) continue;
-                int keep = j + 1;
-                trail.Points.RemoveRange(keep, trail.Points.Count - keep);
-                trail.Along.RemoveRange(keep, trail.Along.Count - keep);
+                CutAfter(trail, j);
                 return true;
             }
             return false;
