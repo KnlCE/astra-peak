@@ -1,0 +1,132 @@
+# Astra for PEAK's own moves: a GAME PACK (astra-companion docs/integration-packs.md §2). It switches on by
+# itself while PEAK holds her, above whatever pack her character wears, and off when the game lets go. It
+# answers the tokens the game raises once (PeakLink.cs, MountainBrain.cs):
+#
+# - `take` / `give`: she takes an item from the player, or hands one back: a reach forward at chest height;
+# - `pick_up`: she picks an item up from the ground: a reach down;
+# - `climb_up`: she climbs over the edge at the top of the player's climb.
+#
+# And one it holds: `climbing`, while she is on the rock. Then she climbs: hand over hand, at the pace she rises
+# (`climb_speed`). The facts the game sends are all declared below (integration-packs.md §2: an undeclared one is
+# warned about).
+#
+# Each action fades in over 0.15 s, not the default 0.6: the moves are short. Every row is named `pk_…`, so
+# it never meets a row of the pack below by accident. Where each clip comes from and its licence: LICENSES.md.
+# Built into an .astrapack by tools/make-animpack.py; tools/make-astra-gi.sh puts it in the release.
+
+[animpack]
+name    = "PEAK: hand over, pick up, climb"
+kind    = "vrm"
+uid     = "astra.peak/actions"
+version = "0.4.0"
+owner   = "integration:astra.peak"
+games   = ["astra.peak"]
+
+[parameters]
+speed       = { type = "float", default = 0.0, body_relative = true }
+climbing    = { type = "bool",  default = false }   # she is on a wall, a rope or a vine
+climb_speed = { type = "float", default = 0.0, body_relative = true }  # metres a second along the player's climb
+
+# ── Clips ─────────────────────────────────────────────────────────────────────
+# Quaternius, Universal Animation Library (CC0), cut to the skeleton and the one clip: a reach forward.
+[[clips]]
+name   = "pk_hand"
+file   = "clips/ual_hand.glb"
+source = "PickUp_Table"
+fade   = 0.15
+
+# Quaternius, Universal Animation Library 2 (CC0), compiled into the engine: a reach down to the ground.
+[[clips]]
+name   = "pk_pick_up"
+file   = "builtin:nayu-anims/ual_work.glb"
+source = "Farm_Harvest"
+speed  = 1.6                      # 2.5 s → 1.6 s
+fade   = 0.15
+
+# This pack's own (tools/make-climb-clip.py, CC0): over the edge at the top, in place, 1.6 s. Her hands on the
+# edge pull her up, her knee comes up onto the top, she stands up on it; MountainBrain moves her by the same
+# curves the clip was posed for (MantleRise/MantleOver), so her hands and feet stay put on the rock.
+[[clips]]
+name   = "pk_climb_up"
+file   = "clips/pk_climb_over.glb"
+source = "Climb_Over"
+fade   = 0.15
+
+# This pack's own (tools/make-climb-clip.py, CC0): up a rock face, hand over hand, in place (MountainBrain lifts
+# her). A hand or a foot on the rock moves down her body at 0.5 m/s on the skeleton it was made on; the pk_climb
+# state below plays it at the pace she rises, so what holds the rock stays where it is on it.
+[[clips]]
+name   = "pk_climb"
+file   = "clips/pk_climb.glb"
+source = "Climb_Loop"
+fade   = 0.2
+
+# ── States: each plays once, then back to her own; walking off cuts a hand-over or a pick-up short ──
+[states.pk_hand]
+clip = "pk_hand"
+loop = false
+[[states.pk_hand.transitions]]
+on = "clip_finished"
+to = "@default"
+[[states.pk_hand.transitions]]
+when = ["speed > 0.4"]
+to   = "@default"
+cut  = true
+
+[states.pk_pick_up]
+clip = "pk_pick_up"
+loop = false
+[[states.pk_pick_up.transitions]]
+on = "clip_finished"
+to = "@default"
+[[states.pk_pick_up.transitions]]
+when = ["speed > 0.4"]
+to   = "@default"
+cut  = true
+
+# Over the edge she is moving (up, then onto the top), so her speed never cuts this one short.
+[states.pk_climb_up]
+clip = "pk_climb_up"
+loop = false
+[[states.pk_climb_up.transitions]]
+on = "clip_finished"
+to = "@default"
+
+# On the rock: hand over hand at the pace she rises. `at` is the pace at which a hand on the rock stays put on
+# her at scale 1 (climb_speed is body_relative: read divided by the scale PEAK sizes her to, 1.4 beside a
+# 2.3-unit scout): 0.5 m/s on the mannequin the clip was made on, × about 0.85 for a body shorter than it. Up
+# to ×3 she keeps step (MountainBrain's pace stays under that); faster, she stops keeping up rather than
+# flailing. At the top climb_up takes over (an Any edge: asked before this state's own); off the rock, back.
+[states.pk_climb]
+[[states.pk_climb.variants]]
+loop  = true
+blend = { param = "climb_speed", rate = "match", max_rate = 3.0, points = [{ clip = "pk_climb", at = 0.43 }] }
+[[states.pk_climb.transitions]]
+when = ["!climbing"]
+to   = "@default"
+
+[[any]]
+id     = "pk-climb"
+when   = ["climbing"]
+to     = "pk_climb"
+except = ["pk_climb_up"]
+
+[[any]]
+id = "pk-take"
+on = "take"
+to = "pk_hand"
+
+[[any]]
+id = "pk-give"
+on = "give"
+to = "pk_hand"
+
+[[any]]
+id = "pk-pick-up"
+on = "pick_up"
+to = "pk_pick_up"
+
+[[any]]
+id = "pk-climb-up"
+on = "climb_up"
+to = "pk_climb_up"
