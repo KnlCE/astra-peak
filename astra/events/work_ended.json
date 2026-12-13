@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reason",
+    "progress"
+  ],
+  "properties": {
+    "reason": {
+      "type": "string",
+      "enum": [
+        "done",
+        "bag_full",
+        "nothing_left",
+        "too_far",
+        "stopped",
+        "failed"
+      ],
+      "description": "How your errand for the player (picking an item up) ended"
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "1 when you got the item"
+    }
+  }
+}

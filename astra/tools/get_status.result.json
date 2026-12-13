@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stamina_pct",
+    "stamina_max_pct",
+    "worst_affliction",
+    "passed_out",
+    "climbing"
+  ],
+  "properties": {
+    "stamina_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Stamina, with any extra stamina"
+    },
+    "stamina_max_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "What the afflictions leave of the stamina bar"
+    },
+    "worst_affliction": {
+      "type": "string",
+      "enum": [
+        "none",
+        "injury",
+        "hunger",
+        "cold",
+        "poison",
+        "crab",
+        "curse",
+        "drowsy",
+        "weight",
+        "hot",
+        "thorns",
+        "spores",
+        "web",
+        "arrow",
+        "petrify",
+        "fly_trap"
+      ],
+      "description": "The affliction that takes most of the bar"
+    },
+    "worst_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Its share of the bar"
+    },
+    "second_affliction": {
+      "type": "string",
+      "enum": [
+        "injury",
+        "hunger",
+        "cold",
+        "poison",
+        "crab",
+        "curse",
+        "drowsy",
+        "weight",
+        "hot",
+        "thorns",
+        "spores",
+        "web",
+        "arrow",
+        "petrify",
+        "fly_trap"
+      ],
+      "description": "The next worst, if any"
+    },
+    "second_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Its share of the bar"
+    },
+    "passed_out": {
+      "type": "boolean",
+      "description": "Passed out: a friend could carry them"
+    },
+    "climbing": {
+      "type": "string",
+      "enum": [
+        "none",
+        "wall",
+        "rope",
+        "vine"
+      ]
+    }
+  }
+}

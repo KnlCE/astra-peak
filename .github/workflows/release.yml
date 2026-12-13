@@ -37,9 +37,9 @@ env:
 
   # The Astra SDK (a compile-only reference) comes from the foundation's release until it is on
   # nuget.org: the exact package packages.lock.json pins by content hash, digest-checked here too.
-  # This integration needs SDK 0.8.0 (CaptureWhile; the project pins [0.8.0,1)).
-  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.8.0/Astra.Unity.Sdk.0.8.0.nupkg"
-  ASTRA_SDK_SHA256: "f2d6c8f843655288f78b16c3cb86f38684eb039e10c87cdd6053208fca179033"
+  # This integration needs SDK 0.10.0 (Link, HoldItem/UseBones; the project pins [0.10.0,1)).
+  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.10.0/Astra.Unity.Sdk.0.10.0.nupkg"
+  ASTRA_SDK_SHA256: "c4f157823f04fa7dc17a2ab1c6f0849c808fa94973cf35f203a6fde11350c0f6"
 
   BEPINEX_VERSION: "5.4.23.5"
   BEPINEX_ZIP_URL: "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip"
@@ -69,8 +69,8 @@ jobs:
       - name: Download the Astra SDK package (digest-pinned)
         run: |
           mkdir -p "${{ github.workspace }}/nuget-local"
-          curl -sSL -o "${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.8.0.nupkg" "${{ env.ASTRA_SDK_URL }}"
-          echo "${{ env.ASTRA_SDK_SHA256 }}  ${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.8.0.nupkg" | sha256sum -c -
+          curl -sSL -o "${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.10.0.nupkg" "${{ env.ASTRA_SDK_URL }}"
+          echo "${{ env.ASTRA_SDK_SHA256 }}  ${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.10.0.nupkg" | sha256sum -c -
 
       - name: Add the local SDK feed
         run: dotnet nuget add source "${{ github.workspace }}/nuget-local" -n astra-local
