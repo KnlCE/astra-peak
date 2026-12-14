@@ -6,8 +6,9 @@ name: release
 #
 # Trigger: push a tag "v*" publishes a GitHub release with astra-gi.zip attached — that is the one
 # file Astra's installer reads (GAME-INTEGRATION-MANIFEST.md §1). A tag with a pre-release suffix
-# (e.g. v1.2.3-rc.1) publishes as a GitHub PRERELEASE and is never marked "latest"; a plain tag
-# keeps today's behaviour. The workflow can also be run by hand (workflow_dispatch): by default
+# (e.g. v1.2.3-rc.1) publishes as a GitHub PRERELEASE and is never marked "latest"; so does every
+# tag while PUBLISH_AS_PRERELEASE (env, below) is "true". The workflow can also be run by hand
+# (workflow_dispatch): by default
 # (dry_run=true) it only builds the zip and uploads it as a workflow artifact — it attests nothing
 # and publishes nothing, on any ref. With dry_run=false it still only publishes when the ref itself
 # is a tag (a dispatch on a branch just builds and uploads the artifact). The `prerelease` dispatch
@@ -57,10 +58,13 @@ env:
   GI_PROBE_URL: "https://github.com/mihailinl/astra-game-launcher/releases/download/v0.7.0/gi-probe-linux-x64"
   GI_PROBE_SHA256: "90d2e3f0a225c57509bf0d43142a228fad600b7f923ec9c2e6a4ccb214874856"
 
-  # >>> NOT "latest" while Astra 0.2.7 is around. 0.2.7 does not read the catalogue: it takes this
-  # repository's release marked Latest, and its launcher (0.3.1) refuses the animation pack's
-  # placeholder. v0.3.3 stays Latest for it. Set back to "true" once 0.2.7 is retired.
-  MAKE_LATEST: "false"
+  # >>> Every release publishes as a GitHub PRERELEASE while Astra 0.2.7 is around. 0.2.7 does not
+  # read the catalogue: it installs this repository's highest stable v* release with astra-gi.zip
+  # (prereleases and drafts skipped), and its launcher (0.3.1) refuses the animation pack's
+  # ${astra_pack_inbox} row, so it must keep v0.3.3. Astra 0.2.8 and later install through the
+  # catalogue, which lists a first-party prerelease with min_astra 0.2.8. Set to "false" once 0.2.7
+  # is retired.
+  PUBLISH_AS_PRERELEASE: "true"
 
 jobs:
   release:
@@ -143,7 +147,7 @@ jobs:
           {
             echo "dry_run=${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}"
             echo "publish=${{ github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run == true) }}"
-            echo "prerelease=${{ contains(github.ref_name, '-') || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) }}"
+            echo "prerelease=${{ env.PUBLISH_AS_PRERELEASE == 'true' || contains(github.ref_name, '-') || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) }}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload astra-gi.zip as a workflow artifact (not publishing)
@@ -165,4 +169,4 @@ jobs:
         with:
           files: astra-gi.zip
           prerelease: ${{ steps.mode.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.mode.outputs.prerelease == 'true' && 'false' || env.MAKE_LATEST }}
+          make_latest: ${{ steps.mode.outputs.prerelease == 'true' && 'false' || 'true' }}
