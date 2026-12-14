@@ -68,6 +68,12 @@ bundle = {
 }
 
 
+# A model or a picture goes in STORED, as it is: the content contract's bundle check (AstraPlugins
+# spec/games/manifest.md §2.7.3, gi-probe's archive-must-be-stored) refuses a pack that compresses one.
+# Everything else (animpack.toml, astrachar.json) is deflated.
+STORED = (".glb", ".png", ".vrm", ".jpg", ".webp", ".ktx2")
+
+
 def entry(name):
     """A regular file's entry, the same on every host: Unix mode 0100644 (S_IFREG | 0644) and a fixed
     date. `writestr` with a bare name writes 0600 with no file type, which Astra's games catalogue
@@ -75,7 +81,7 @@ def entry(name):
     info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
     info.create_system = 3
     info.external_attr = 0o100644 << 16
-    info.compress_type = zipfile.ZIP_DEFLATED
+    info.compress_type = zipfile.ZIP_STORED if name.lower().endswith(STORED) else zipfile.ZIP_DEFLATED
     return info
 
 

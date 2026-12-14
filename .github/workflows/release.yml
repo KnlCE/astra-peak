@@ -6,8 +6,9 @@ name: release
 #
 # Trigger: push a tag "v*" publishes a GitHub release with astra-gi.zip attached — that is the one
 # file Astra's installer reads (GAME-INTEGRATION-MANIFEST.md §1). A tag with a pre-release suffix
-# (e.g. v1.2.3-rc.1) publishes as a GitHub PRERELEASE and is never marked "latest"; a plain tag
-# keeps today's behaviour. The workflow can also be run by hand (workflow_dispatch): by default
+# (e.g. v1.2.3-rc.1) publishes as a GitHub PRERELEASE and is never marked "latest"; so does every
+# tag while PUBLISH_AS_PRERELEASE (env, below) is "true". The workflow can also be run by hand
+# (workflow_dispatch): by default
 # (dry_run=true) it only builds the zip and uploads it as a workflow artifact — it attests nothing
 # and publishes nothing, on any ref. With dry_run=false it still only publishes when the ref itself
 # is a tag (a dispatch on a branch just builds and uploads the artifact). The `prerelease` dispatch
@@ -51,6 +52,19 @@ env:
   # lines together when this integration moves to a newer foundation.
   FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/astra-gi.zip"
   FOUNDATION_ASSET_SHA256: "0c2a6c85dab28cfb4425e6a31d5d01436ee0993b3910b360d4f56058799b004c"
+
+  # The catalogue's own check of a release (astra-games-catalogue's gi-probe.json pin): the same
+  # gi-probe build its ingest runs, digest-pinned. A zip it refuses is never published.
+  GI_PROBE_URL: "https://github.com/mihailinl/astra-game-launcher/releases/download/v0.7.0/gi-probe-linux-x64"
+  GI_PROBE_SHA256: "90d2e3f0a225c57509bf0d43142a228fad600b7f923ec9c2e6a4ccb214874856"
+
+  # >>> Every release publishes as a GitHub PRERELEASE while Astra 0.2.7 is around. 0.2.7 does not
+  # read the catalogue: it installs this repository's highest stable v* release with astra-gi.zip
+  # (prereleases and drafts skipped), and its launcher (0.3.1) refuses the animation pack's
+  # ${astra_pack_inbox} row, so it must keep v0.3.3. Astra 0.2.8 and later install through the
+  # catalogue, which lists a first-party prerelease with min_astra 0.2.8. Set to "false" once 0.2.7
+  # is retired.
+  PUBLISH_AS_PRERELEASE: "true"
 
 jobs:
   release:
@@ -107,11 +121,25 @@ jobs:
       - name: List astra-gi.zip's entries
         run: unzip -l astra-gi.zip
 
-      # Future (K4): a `gi-probe compat` check against this release's zip, once
-      # astra-game-launcher 0.5.0 ships the gi-probe binary (dev plan lane L/F). Until then there
-      # is nothing to run it with.
-      # - name: Check compatibility (gi-probe compat)
-      #   run: gi-probe compat --zip astra-gi.zip
+      - name: Download gi-probe (digest-pinned)
+        run: |
+          curl -sSL -o gi-probe "${{ env.GI_PROBE_URL }}"
+          echo "${{ env.GI_PROBE_SHA256 }}  gi-probe" | sha256sum -c -
+          chmod +x gi-probe
+
+      # `gi-probe check` as the catalogue's ingest runs it (lib/probe.mjs checkArgv): first party,
+      # with the catalogue's loaders[] (its signed index: Doorstop's winhttp.dll, off by default).
+      # Any finding fails the release. `compat` (may it reach Astra 0.2.7?) is not run here: it
+      # reports needs-newer-astra for the pack's placeholder, which min_astra answers in the catalogue.
+      - name: Check astra-gi.zip as the catalogue will (gi-probe check)
+        run: |
+          echo '[{"name":"doorstop-winhttp","sha256":"8c6cdbc38836dee87e3368f5de1994d7c0ccebf29e4ce7aba3c0981f9375412c","default_enabled":false}]' > gi-probe-loaders.json
+          set +e
+          ./gi-probe check astra-gi.zip --provenance first-party --loaders gi-probe-loaders.json > gi-probe-check.json
+          code=$?
+          set -e
+          jq . gi-probe-check.json
+          jq -e '.verdict == "pass" and ((.findings // []) | length) == 0' gi-probe-check.json > /dev/null || { echo "gi-probe check refused astra-gi.zip (exit $code): not publishing"; exit 1; }
 
       - name: Resolve release mode
         id: mode
@@ -119,7 +147,7 @@ jobs:
           {
             echo "dry_run=${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}"
             echo "publish=${{ github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run == true) }}"
-            echo "prerelease=${{ contains(github.ref_name, '-') || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) }}"
+            echo "prerelease=${{ env.PUBLISH_AS_PRERELEASE == 'true' || contains(github.ref_name, '-') || (github.event_name == 'workflow_dispatch' && inputs.prerelease == true) }}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload astra-gi.zip as a workflow artifact (not publishing)
