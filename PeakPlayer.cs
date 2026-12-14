@@ -13,7 +13,7 @@ namespace AstraPeak
     static class PeakPlayer
     {
         /// <summary>A standing scout's visible height (its big head, its hat) over the height of its
-        /// <c>Head</c> point above the ground. Set by eye (the owner, 2026-12-02): at 1.1 the scout
+        /// <c>Head</c> point above the ground. Set by eye: at 1.1 the scout
         /// measured 1.46 units and she, sized to 0.95 of that, looked 1.5 times shorter than it.</summary>
         const float HeadToTop = 1.55f;
 
