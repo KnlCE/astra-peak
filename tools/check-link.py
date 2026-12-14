@@ -7,7 +7,8 @@ What it checks, with the spec's own schemas and validator (AstraPlugins spec/gam
 tools/schemalite.py):
   - astra-gi.toml passes manifest.schema.json;
   - every schema [integration.link] names exists and passes the data-schema profile, and the context,
-    every tool's result and every event's data the AI profile too (link-v1.md section 6);
+    every tool's result and every event's data the AI profile too (link-v1.md section 6), and every one is
+    within the 4096 bytes gi-probe allows a schema file;
   - the skill file is within 16 KiB and STARTS WITH ITS FRONTMATTER (name, description): without it
     Astra drops the whole Link table without a word (found with Valheim's integrations, 2026-12-11);
   - at most 16 tools (24 with a game tool), each description fits beside Astra's prefix, a stops tool
@@ -164,8 +165,21 @@ def props(rel):
 for tool in ("take", "give", "pick_up"):
     check(props(f"tools/{tool}.json")["item"]["enum"] == items, f"{tool}'s item enum is the item list")
     check(props(f"tools/{tool}.result.json")["item"]["enum"] == told, f"{tool}'s result item enum is the item list and other")
-for key in ("hands", "pocket_1", "pocket_2", "pocket_3", "back"):
+slots = ["pocket_1", "pocket_2", "pocket_3", "back"]
+check(props("tools/player_items.result.json")["hands"]["enum"] == ["none"] + slots, "player_items' hands enum is none and the slots")
+for key in slots:
     check(props("tools/player_items.result.json")[key]["enum"] == ["none"] + told, f"player_items' {key} enum is none, the item list and other")
+# What PlayerItems answers, as the daemon would check it: hands names the selected slot, whose field has the item.
+items_result = load_json(os.path.join(ROOT, "astra", "tools", "player_items.result.json"))
+for answer in ({"hands": "pocket_2", "pocket_1": "none", "pocket_2": "rope_spool", "pocket_3": "bandages", "back": "backpack"},
+               {"hands": "back", "pocket_1": "none", "pocket_2": "none", "pocket_3": "none", "back": "backpack"},
+               {"hands": "none", "pocket_1": "trail_mix", "pocket_2": "none", "pocket_3": "none", "back": "none"}):
+    ok, why = valid(answer, items_result)
+    check(ok, f"a player_items answer with hands = {answer['hands']} passes its result schema {why}")
+check(not valid({"hands": "rope_spool", "pocket_1": "none", "pocket_2": "rope_spool", "pocket_3": "none", "back": "none"}, items_result)[0],
+      "an item word in player_items' hands (the old answer) does not")
+check(re.search(r'd\.Set\("hands", Hands\(\)\)', link_src) is not None and '"pocket_" + (slot + 1)' in link_src,
+      "PeakLink's player_items says the selected slot in hands")
 for n in range(1, 5):
     check(bag[f"item_{n}"]["enum"] == told, f"bag_contents' item_{n} enum is the item list and other")
 places = sorted(set(re.findall(r'"(hands|pocket|back)"', link_src)))
@@ -179,6 +193,13 @@ check(all(re.search(r'\.Tool\("%s", a => Game\(' % name, link_src) for name in g
       f"every game tool {game_tools} runs through PeakLink.Game (alone, acts, drawn)")
 check(any(e["name"] == "work_ended" and not e.get("speaks") for e in link.get("events", [])) if game_tools else True,
       "work_ended is declared, without speaks")
+
+# gi-probe (the catalogue's check) refuses a Link schema file over 4096 bytes: link-invalid, too-large.
+for dirpath, _, names in os.walk(os.path.join(ROOT, "astra")):
+    for name in sorted(n for n in names if n.endswith(".json")):
+        path = os.path.join(dirpath, name)
+        size = os.path.getsize(path)
+        check(size <= 4096, f"{os.path.relpath(path, ROOT).replace(os.sep, '/')} is within gi-probe's 4096 bytes ({size})")
 
 print()
 if failures:

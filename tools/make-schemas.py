@@ -29,6 +29,8 @@ with open(os.path.join(ROOT, "tools", "told-items.txt"), encoding="utf-8") as f:
     ITEMS = [w for w in f.read().split() if w]
 TOLD = ITEMS + ["other"]
 PLACES = ["hands", "pocket", "back"]
+# The player's slots, as player_items says which one is in their hands.
+SLOTS = ["pocket_1", "pocket_2", "pocket_3", "back"]
 # How her errand ended (work_ended): the spec's closed list, the words PeakLink.EndWork says.
 ENDED = ["done", "bag_full", "nothing_left", "too_far", "stopped", "failed"]
 
@@ -106,7 +108,7 @@ files = {
 
     "tools/player_items.json": obj({}),
     "tools/player_items.result.json": obj({
-        "hands": enum(["none"] + TOLD, "What the player holds in their hands (it is also in one of their pockets)"),
+        "hands": enum(["none"] + SLOTS, "Which of the player's slots is in their hands; the item is in that slot's field"),
         "pocket_1": enum(["none"] + TOLD),
         "pocket_2": enum(["none"] + TOLD),
         "pocket_3": enum(["none"] + TOLD),
@@ -180,10 +182,17 @@ files = {
     }, ["goal"]),
 }
 
+# The catalogue's gi-probe refuses a Link schema file over 4096 bytes (link-invalid, too-large): one whose
+# indented text is longer is written compact, the same schema.
+LIMIT = 4096
 for rel, doc in files.items():
     path = os.path.join(ASTRA, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    if len(text.encode("utf-8")) > LIMIT:
+        text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n"
+    if len(text.encode("utf-8")) > LIMIT:
+        raise SystemExit(f"make-schemas: {rel} is {len(text.encode('utf-8'))} bytes even compact, over {LIMIT}")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(doc, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+        f.write(text)
 print(f"make-schemas: {len(files)} schemas in astra/")

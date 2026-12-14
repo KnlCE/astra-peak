@@ -278,15 +278,25 @@ namespace AstraPeak
             return LinkResult.Done(d);
         }
 
-        /// <summary>What you carry: each pocket's item, your back's, and the one in your hands, by their words.</summary>
+        /// <summary>What you carry: each pocket's item and your back's, by their words, and which of those slots
+        /// is in your hands (the item is in that slot's field; "none": your hands are empty). The slot, not the
+        /// item word again: five item lists did not fit the catalogue's 4096-byte limit on a result schema.</summary>
         static LinkResult PlayerItems()
         {
             var d = new LinkData();
             for (byte s = 0; s < Inventory.BackSlot; s++) d.Set("pocket_" + (s + 1), WordIn(s));
             d.Set("back", WordIn(Inventory.BackSlot));
-            int hands = Inventory.Selected;
-            d.Set("hands", hands >= 0 ? WordIn((byte)hands) : "none");
+            d.Set("hands", Hands());
             return LinkResult.Done(d);
+        }
+
+        /// <summary>The slot in your hands as player_items names it: pocket_1..3 or back, "none" when no slot is
+        /// selected or the selected one is empty.</summary>
+        static string Hands()
+        {
+            int slot = Inventory.Selected;
+            if (slot < 0 || !Inventory.Peek((byte)slot, out _, out _)) return "none";
+            return slot == Inventory.BackSlot ? "back" : "pocket_" + (slot + 1);
         }
 
         static string WordIn(byte slot) => Inventory.Peek(slot, out var prefab, out _) ? Items.Word(prefab) : "none";
