@@ -117,7 +117,7 @@ A tagged push (`v*`) builds and publishes `astra-gi.zip` to a GitHub release thr
 curl -LO https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip
 unzip BepInEx_win_x64_5.4.23.5.zip -d bepinex-dist
 # the Astra foundation: its runner release, unpacked (BepInEx/plugins/Astra/ and chain/)
-curl -LO https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/astra-gi.zip
+curl -LO https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.3/astra-gi.zip
 unzip astra-gi.zip -d foundation && rm astra-gi.zip
 FOUNDATION_DIR=foundation tools/make-astra-gi.sh
 ```
