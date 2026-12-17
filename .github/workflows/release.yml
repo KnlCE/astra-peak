@@ -38,10 +38,10 @@ env:
 
   # The Astra SDK (a compile-only reference) comes from the foundation's release until it is on
   # nuget.org: the exact package packages.lock.json pins by content hash, digest-checked here too.
-  # This integration needs SDK 0.11.0 (Link, HoldItem/UseBones; the project pins [0.11.0,1), so beside an older
-  # foundation BepInEx does not load it).
-  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/Astra.Unity.Sdk.0.11.0.nupkg"
-  ASTRA_SDK_SHA256: "6be3e2f75aa600ed1067f106fdf2ef130deb2c23d7de432274835b2333623100"
+  # This integration needs SDK 0.11.3 (Link, HoldItem/UseBones, the Gait with its Top; the project pins
+  # [0.11.3,1), so beside an older foundation BepInEx does not load it).
+  ASTRA_SDK_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.3/Astra.Unity.Sdk.0.11.3.nupkg"
+  ASTRA_SDK_SHA256: "d1bc4694a9ed84a2957adf0faea4cae3bb065750c69b38d8956660f2d4f1fc98"
 
   BEPINEX_VERSION: "5.4.23.5"
   BEPINEX_ZIP_URL: "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip"
@@ -50,8 +50,8 @@ env:
   # The foundation's Mono DLLs come from its runner release ("Astra for any Unity game"), whose zip
   # root holds BepInEx/plugins/Astra/ — exactly the layout tools/make-astra-gi.sh reads. Bump both
   # lines together when this integration moves to a newer foundation.
-  FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.0/astra-gi.zip"
-  FOUNDATION_ASSET_SHA256: "0c2a6c85dab28cfb4425e6a31d5d01436ee0993b3910b360d4f56058799b004c"
+  FOUNDATION_ASSET_URL: "https://github.com/mihailinl/astra-bepinex/releases/download/v0.11.3/astra-gi.zip"
+  FOUNDATION_ASSET_SHA256: "198bda24256b350a9a34daf8c24b6e5c67d4a302807e0e89ddd0a265b4b8006e"
 
   # The catalogue's own check of a release (astra-games-catalogue's gi-probe.json pin): the same
   # gi-probe build its ingest runs, digest-pinned. A zip it refuses is never published.
@@ -84,8 +84,8 @@ jobs:
       - name: Download the Astra SDK package (digest-pinned)
         run: |
           mkdir -p "${{ github.workspace }}/nuget-local"
-          curl -sSL -o "${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.11.0.nupkg" "${{ env.ASTRA_SDK_URL }}"
-          echo "${{ env.ASTRA_SDK_SHA256 }}  ${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.11.0.nupkg" | sha256sum -c -
+          curl -sSL -o "${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.11.3.nupkg" "${{ env.ASTRA_SDK_URL }}"
+          echo "${{ env.ASTRA_SDK_SHA256 }}  ${{ github.workspace }}/nuget-local/Astra.Unity.Sdk.0.11.3.nupkg" | sha256sum -c -
 
       - name: Add the local SDK feed
         run: dotnet nuget add source "${{ github.workspace }}/nuget-local" -n astra-local

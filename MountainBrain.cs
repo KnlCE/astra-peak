@@ -37,6 +37,14 @@ namespace AstraPeak
         /// <summary>Her pace when she walks up to you on her own, metres a second.</summary>
         const float WalkSpeed = 2.4f;
 
+        // Her own walks (to your climb's foot, up to you, to an item) go by the foundation's Gait, as its follower
+        // does: she sets off, turns and stops as a person, not at WalkSpeed from her first step, and never past her
+        // run (Gait.Top). walkedNow: a walk of hers moved her this frame; walkedLast: the frame before, so a walk that
+        // takes over from another of hers keeps her gait. A walk that starts after something else moved her (the
+        // follower, a leap) starts in the stride she is in (Gait.Moving).
+        Gait gait;
+        bool walkedNow, walkedLast;
+
         /// <summary>She takes up your climb only from this close to where it starts (flat metres), and
         /// within this much height of its foot.</summary>
         const float BoardReach = 5f, BoardHeight = 3f;
@@ -92,6 +100,8 @@ namespace AstraPeak
         {
             var her = f.Her;
             ClimbSpeed = 0;
+            walkedLast = walkedNow;
+            walkedNow = false;
             if (f.Player == null || !her.Placed)
             {
                 // No scout (a loading screen, a new scene): a leap or a climb-over of the old one ends here.
@@ -354,12 +364,13 @@ namespace AstraPeak
             float dist = to.magnitude;
             if (dist > ApproachReach || Mathf.Abs(rise) > ApproachHeight || dist < 1e-3f) return false;
             var dir = to / dist;
-            float step = WalkSpeed * f.DeltaTime;
-            if (f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
-                f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _))
+            var step = WalkStep(f, Feet(t, 0));
+            if (Walled(f, her, step, dir) ||
+                !f.GroundBelow(her.Position + step + Vector3.up, 2.5f, out var hit) || Mathf.Abs(hit.point.y - her.Position.y) > 0.6f)
+            {
+                gait.Stop();
                 return false;
-            if (!f.GroundBelow(her.Position + dir * step + Vector3.up, 2.5f, out var hit) || Mathf.Abs(hit.point.y - her.Position.y) > 0.6f)
-                return false;
+            }
             if (!ReferenceEquals(approaching, t))
             {
                 approaching = t;
@@ -367,7 +378,7 @@ namespace AstraPeak
             }
             her.Position = hit.point;
             her.Airborne = false;
-            Face(her, dir, f.DeltaTime);
+            FaceWalk(her, dir, f.DeltaTime);
             return true;
         }
 
@@ -407,8 +418,9 @@ namespace AstraPeak
                 return;
             }
             float target = on.Open ? Mathf.Max(0, on.Length - behind.Value) : on.Length;
-            // Far behind she hurries, but no faster than her climb keeps step with (the pack plays it up to ×3).
-            float pace = climbSpeed.Value * (target - at > 4f ? 1.3f : 1f);
+            // Far behind she hurries, but no faster than her climb keeps step with (the pack plays it up to ×3), and
+            // never past her run (Gait.Top), whatever the Climb Speed setting says.
+            float pace = Mathf.Min(climbSpeed.Value * (target - at > 4f ? 1.3f : 1f), Gait.Top);
             float was = at;
             at = Mathf.MoveTowards(at, target, pace * f.DeltaTime);
             ClimbSpeed = f.DeltaTime > 0 ? Mathf.Abs(at - was) / f.DeltaTime : 0;
@@ -707,7 +719,7 @@ namespace AstraPeak
 
         /// <summary>One step toward you; true once she is there, or can go no closer on foot (a wall, a
         /// drop). Beyond the follower's start distance the follower walks her (it keeps to the ground).</summary>
-        static bool WalkUp(FrameContext f, PlayerInfo player)
+        bool WalkUp(FrameContext f, PlayerInfo player)
         {
             var her = f.Her;
             var to = player.Feet - her.Position;
@@ -720,15 +732,16 @@ namespace AstraPeak
                 return false;
             }
             var dir = to / dist;
-            float step = Mathf.Min(dist - ArriveDistance + 0.05f, WalkSpeed * f.DeltaTime);
-            if (f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
-                f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _))
+            // Her stop a little inside ArriveDistance: her gait halts there, so she does arrive.
+            var step = WalkStep(f, player.Feet - dir * (ArriveDistance - StopInside));
+            if (Walled(f, her, step, dir) || !f.GroundBelow(her.Position + step + Vector3.up, 2.5f, out var hit))
+            {
+                gait.Stop();
                 return true;
-            var next = her.Position + dir * step;
-            if (!f.GroundBelow(next + Vector3.up, 2.5f, out var hit)) return true;
+            }
             her.Position = hit.point;
             her.Airborne = false;
-            Face(her, dir, f.DeltaTime);
+            FaceWalk(her, dir, f.DeltaTime);
             return false;
         }
 
@@ -754,22 +767,47 @@ namespace AstraPeak
                 return;
             }
             var dir = to / Mathf.Max(dist, 1e-4f);
-            float step = Mathf.Min(dist - HerWork.PickDistance + 0.05f, WalkSpeed * f.DeltaTime);
-            bool wall = f.Raycast(her.Position + Vector3.up * 0.5f, dir, step + 0.3f, out _) ||
-                        f.Raycast(her.Position + Vector3.up * 1.2f, dir, step + 0.3f, out _);
-            if (!wall && Mathf.Abs(rise) <= LeapHeight && f.GroundBelow(her.Position + dir * step + Vector3.up, 2.5f, out var hit))
+            var flatTarget = new Vector3(target.x, her.Position.y, target.z);
+            var step = WalkStep(f, flatTarget - dir * (HerWork.PickDistance - StopInside));
+            if (!Walled(f, her, step, dir) && Mathf.Abs(rise) <= LeapHeight && f.GroundBelow(her.Position + step + Vector3.up, 2.5f, out var hit))
             {
                 her.Position = hit.point;
                 her.Airborne = false;
-                Face(her, dir, f.DeltaTime);
+                FaceWalk(her, dir, f.DeltaTime);
                 return;
             }
+            gait.Stop();
             // A rock, a bush, a drop or a step up in the way: a hop to beside the item, as she leaps after you.
             if (dist < LeapReach && SpotNear(f, target, -dir, HerWork.PickDistance * 0.7f, out var spot) && LeapClear(f, spot))
                 return;
             work.Blocked = true;
             f.Hold(target);
         }
+
+        /// <summary>How far inside the distance she walks up to (ArriveDistance, PickDistance) her gait stops her, metres:
+        /// the gait halts a few centimetres on from its stop, and she counts as there only inside that distance.</summary>
+        const float StopInside = 0.1f;
+
+        /// <summary>Her step this frame toward <paramref name="aim"/> by her gait, slowing into a stop there (flat; she
+        /// is not moved yet). A walk that takes over from something else that moved her goes on in her stride.</summary>
+        Vector3 WalkStep(FrameContext f, Vector3 aim)
+        {
+            if (!walkedLast && !walkedNow) gait = Gait.Moving(f);
+            walkedNow = true;
+            return gait.Walk(f.Her.Position, aim, WalkSpeed, f.DeltaTime, stopThere: true);
+        }
+
+        /// <summary>Rock or a wall within her step (and a hand more) at her knees or her chest.</summary>
+        static bool Walled(FrameContext f, Her her, Vector3 step, Vector3 toward)
+        {
+            float len = step.magnitude;
+            var dir = len > 1e-5f ? step / len : toward;
+            return f.Raycast(her.Position + Vector3.up * 0.5f, dir, len + 0.3f, out _) ||
+                   f.Raycast(her.Position + Vector3.up * 1.2f, dir, len + 0.3f, out _);
+        }
+
+        /// <summary>Turns her the way her gait goes; toward <paramref name="toward"/> while it has her standing.</summary>
+        void FaceWalk(Her her, Vector3 toward, float dt) => Face(her, gait.Speed > 0.05f ? gait.Direction : toward, dt);
 
         /// <summary>Turns her as <see cref="Face"/> does (its level part), then lays her facing onto her body's up. The
         /// engine takes her facing as her FULL forward once she has an up, and makes the up square to it: a level facing
