@@ -11,6 +11,9 @@ game, lit by its sun and hidden by its rocks. This plugin adds what is specific 
   (lifted at the edge while she climbs over it, onto ground she can stand on). Where there is no climb of yours to follow she waits at the
   foot of the wall and **leaps up to you** in a real arc once you stand on top — and down to you the same
   way, on an arc her body clears, never through the rock;
+- at night she is **as dark as the mountain**: PEAK darkens it with sky colours of its own while the
+  scene's ambient stays as bright as by day, so the plugin gives the foundation her ambient from PEAK's
+  sky (`[Light] SkyAmbient`, `SkyCurve`; 0 = the scene's as it is). By day she is lit as before;
 - she tells her animation set the raw facts `climbing` and `climb_speed`. An animation pack decides
   what that looks like, so no code change is needed when one ships a climbing animation;
 - **she carries things for you**, in a run you are alone in, when you ask her through Astra (below,

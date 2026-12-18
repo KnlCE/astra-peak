@@ -97,3 +97,20 @@ The probe ships in the plugin, off. To run it, set `[Probe] Enabled = true` in t
 - **No Studio inside a game** (by design, the engine's bridge.md): a captured clip is answered in Astra,
   or by hand in the pack's `animpack.toml`.
 - **She stuck in a bush** while you ran: the foundation's follower (0.10.0), being fixed there.
+
+**2026-12-19, her light at night (`PeakSky`).** Foundation 0.11.5 with `UseAmbient`, the probe on, a solo run
+started without a key (`start` written into `astra.peak.probe-commands.txt`, twice: the menu's solo game,
+then the kiosk), the hours set with `hour N`, the scout turned to her with `face`:
+- **PEAK's night is in its sky colours, not in the scene's ambient.** At 23:00 the scene's ambient
+  (`RenderSettings.ambientLight`, Flat) is 0.78/0.87/1.21, as bright as at noon (0.98). The sky colours
+  against noon (linear luminance, top/middle/bottom): 0.004/0.019/0.086 at 23:00, 0.59/0.68/0.42 at 19:00,
+  0.35/0.65/0.52 at 06:00, 1 at 09:00.
+- **Her ambient**: 1.77 at 09:00 with `PeakSky` and with the scene's alone (the same); 0.05 at midnight with
+  `PeakSky`, 1.88 with the scene's alone. At 19:00 0.69, at 06:00 1.04: no jump between the hours.
+- **On the screen**, the beach at midnight, one frame, only `[Light] SkyAmbient` changed between the two
+  shots: her white jacket 3.2 times as bright as the sand beside her with the scene's ambient (she glowed),
+  1.4 times with `PeakSky` (1, 1). At 19:00 her jacket 0.37 against a cream suitcase beside her at 0.39.
+  The moon and PEAK's `CharacterLight` by the scout light her more at night than the ambient left: a
+  smaller gain or a steeper curve hardly darkens her further, so the defaults stay 1 and 1.
+- **No `[Look]`, no look**: the plugin does not call `UseLook`, so the light message carries none, as
+  before 0.11.4.

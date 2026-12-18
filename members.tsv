@@ -1,6 +1,6 @@
 # Every name this plugin reads in PEAK through Astra.Sdk.GameType, checked against an installed game:
 #   dotnet run --project ../astra-bepinex/tools/check-game-members -- check "<PEAK>/PEAK_Data/Managed" members.tsv
-# Methods with parameters (Player.AddItem, Player.EmptySlot, CharacterItems.EquipSlot, ItemDatabase.TryGetItem,
+# Methods with parameters (Player.AddItem, Player.EmptySlot, CharacterItems.EquipSlot, ItemDatabase.TryGetItem, DayNightManager.SetTimeOfDay, AirportCheckInKiosk.StartGame, MainMenu.PlaySoloClicked,
 # PhotonNetwork.Destroy, PhotonNetwork.InstantiateItemRoom, Item.SetItemInstanceDataRPC, Optionable<byte>.Some) are
 # looked up by Peak.Method; a missing one is in the probe's
 # F10 line ("missing names").
@@ -71,3 +71,14 @@ MountainProgressHandler _instance                      static    MountainProgres
 Rope                   climbingAPI                    instance  RopeClimbingAPI
 RopeClimbingAPI        -                              type      -
 JungleVine             -                              type      -
+DayNightManager        instance                       static    DayNightManager
+DayNightManager        timeOfDay                      instance  Single
+AirportCheckInKiosk    -                              type      -
+DayNightManager        currentProfile                 instance  DayNightProfile
+DayNightManager        newProfile                     instance  DayNightProfile
+DayNightManager        profileBlend                   instance  Single
+DayNightProfile        skyTopGradient                 instance  Gradient
+DayNightProfile        skyMidGradient                 instance  Gradient
+DayNightProfile        skyBottomGradient              instance  Gradient
+MainMenu               -                              type      -
+CharacterData          lookValues                     instance  Vector2

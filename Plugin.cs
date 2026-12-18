@@ -45,6 +45,8 @@ namespace AstraPeak
             astra.Defaults.TeleportDistance = 60f;
             astra.Defaults.FollowStart = 4f;
             astra.UsePlayer(_ => PeakPlayer.Locate());
+            // Her ambient on the mountain is PEAK's own sky, dark at night as the rock is (PeakSky).
+            sky = new PeakSky(astra, Config);
             brain = new MountainBrain(orders, work, trails, Config, Logger.LogInfo);
             astra.UseBrain(brain);
             // Her own climb (MountainBrain on your trail): climbing while she is on the rock, and how fast.
@@ -73,6 +75,7 @@ namespace AstraPeak
         readonly HerWork work = new HerWork();
         readonly ClimbTrail trails = new ClimbTrail();
         MountainBrain brain;
+        PeakSky sky;
         object scout;
         HerLooks looks;
         PeakLink link;

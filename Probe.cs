@@ -26,7 +26,14 @@ namespace AstraPeak
     /// <item>F10 — PEAK's item list into <c>BepInEx/config/astra.peak.items.tsv</c>;</item>
     /// <item>F11, held while you climb a wall — (alone only) PEAK's helping hand pulls you to her right hand,
     /// only while it is above you within reach: a second at most, then not for 20 s.</item>
+    /// <item>F2 — in the main menu, a solo game (as its own button); in the airport, the check-in kiosk starts a
+    /// run (the first ascent), as its boarding pass does;</item>
+    /// <item>F3 — on the mountain, the next hour of the light's measurement (23:00, 02:00, 12:00, 19:00, 06:00),
+    /// set through PEAK's own <c>DayNightManager.SetTimeOfDay</c>. The sky's colours and the scene's ambient go
+    /// into the log every two seconds (<see cref="PeakSky"/>).</item>
     /// </list>
+    /// The same without keys (a machine where nothing may be typed into the game): commands written into
+    /// <c>BepInEx/config/astra.peak.probe-commands.txt</c> (see <see cref="Commands"/>).
     /// An edit of the config file is read again within two seconds (a grip tuned while she stands there).
     /// </summary>
     sealed class Probe
@@ -54,6 +61,14 @@ namespace AstraPeak
         static readonly Member<object> Grabbing = CharacterRefsType.Member<object>("grabbing");
         static readonly System.Reflection.MethodInfo EnviroGrabM =
             Peak.Method(CharacterGrabbingType, "EnviroGrab", false, typeof(GameObject), typeof(float));
+        static readonly GameType DayNightType = GameType.Find("DayNightManager");
+        static readonly GameType KioskType = GameType.Find("AirportCheckInKiosk");
+        static readonly System.Reflection.MethodInfo SetTimeM = Peak.Method(DayNightType, "SetTimeOfDay", true, typeof(float));
+        static readonly System.Reflection.MethodInfo StartGameM = Peak.Method(KioskType, "StartGame", false, typeof(int));
+        static readonly GameType MenuType = GameType.Find("MainMenu");
+        static readonly System.Reflection.MethodInfo PlaySoloM = Peak.Method(MenuType, "PlaySoloClicked", false);
+        static readonly float[] Hours = { 23f, 2f, 12f, 19f, 6f };
+        int hour = -1;
 
         static readonly string[] StatusNames =
             { "injury", "hunger", "cold", "poison", "crab", "curse", "drowsy", "weight", "hot", "thorns", "spores", "web", "arrow", "petrify", "flytrap" };
@@ -62,7 +77,7 @@ namespace AstraPeak
         readonly ManualLogSource log;
         readonly ConfigEntry<bool> enabled;
         readonly ConfigFile config;
-        readonly ConfigEntry<KeyboardShortcut> handKey, backKey, takeKey, giveKey, dumpKey, helpKey, aroundKey;
+        readonly ConfigEntry<KeyboardShortcut> handKey, backKey, takeKey, giveKey, dumpKey, helpKey, aroundKey, startKey, hourKey;
         readonly List<KeyValuePair<ushort, object>> bag = new List<KeyValuePair<ushort, object>>();
         readonly HerLooks looks;
         float nextLine, nextReload;
@@ -85,6 +100,8 @@ namespace AstraPeak
             dumpKey = config.Bind("Probe", "DumpKey", new KeyboardShortcut(KeyCode.F10), "PEAK's item list into BepInEx/config/astra.peak.items.tsv.");
             helpKey = config.Bind("Probe", "HelpKey", new KeyboardShortcut(KeyCode.F11), "Alone only, held while you climb: PEAK's helping hand (EnviroGrab) pulls you to her right hand.");
             aroundKey = config.Bind("Probe", "AroundKey", new KeyboardShortcut(KeyCode.F4), "Every collider around her (name, kind, trigger, layer, size) into the log: what she is stuck in.");
+            startKey = config.Bind("Probe", "StartKey", new KeyboardShortcut(KeyCode.F2), "In the airport: the check-in kiosk starts a run (the first ascent).");
+            hourKey = config.Bind("Probe", "HourKey", new KeyboardShortcut(KeyCode.F3), "On the mountain: the next hour of the light's measurement (23, 2, 12, 19, 6).");
         }
 
         /// <summary>The measurement is on ([Probe] Enabled).</summary>
@@ -101,12 +118,142 @@ namespace AstraPeak
             if (giveKey.Value.IsDown()) Give();
             if (dumpKey.Value.IsDown()) Dump();
             if (aroundKey.Value.IsDown()) Around();
+            if (startKey.Value.IsDown()) StartRun();
+            if (hourKey.Value.IsDown()) NextHour();
+            Commands();
             LogClimb();
             if (Time.unscaledTime >= nextLine)
             {
                 nextLine = Time.unscaledTime + 2f;
                 log.LogInfo("[probe] " + Line());
+                if (PeakSky.Cycle) log.LogInfo("[sky] " + SkyLine());
             }
+        }
+
+        void StartRun()
+        {
+            // In the main menu: a solo game, as its own button does (MainMenu.PlaySoloClicked).
+            var menu = MenuType.ClrType != null ? UnityEngine.Object.FindObjectOfType(MenuType.ClrType) : null;
+            if (menu != null)
+            {
+                Peak.Call<object>(PlaySoloM, menu, null);
+                log.LogInfo("[probe] start: the main menu starts a solo game");
+                return;
+            }
+            var kiosk = KioskType.ClrType != null ? UnityEngine.Object.FindObjectOfType(KioskType.ClrType) : null;
+            if (kiosk == null)
+            {
+                log.LogInfo("[probe] start: no check-in kiosk here (not the airport)");
+                return;
+            }
+            Peak.Call<object>(StartGameM, kiosk, null, 0);
+            log.LogInfo("[probe] start: the kiosk starts the first ascent");
+        }
+
+        /// <summary>
+        /// The probe's commands from a file instead of keys (a stand with no input to the game):
+        /// <c>BepInEx/config/astra.peak.probe-commands.txt</c>, run once each time the file is written, a
+        /// command a line: <c>start</c> (as F2), <c>hour 23.5</c> (that hour), <c>face</c> (your scout looks at
+        /// her chest), <c>look 90 -10</c> (your scout's look: yaw and pitch, degrees).
+        /// </summary>
+        void Commands()
+        {
+            if (Time.unscaledTime < nextCommands) return;
+            nextCommands = Time.unscaledTime + 0.5f;
+            var path = Path.Combine(Paths.ConfigPath, "astra.peak.probe-commands.txt");
+            try
+            {
+                var at = File.GetLastWriteTimeUtc(path);
+                if (!File.Exists(path) || at == commandsAt) return;
+                commandsAt = at;
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    var w = line.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length == 0) continue;
+                    float F(int i) => float.Parse(w[i], CultureInfo.InvariantCulture);
+                    log.LogInfo("[probe] command: " + line.Trim());
+                    switch (w[0])
+                    {
+                        case "start": StartRun(); break;
+                        case "hour": SetHour(F(1)); break;
+                        case "face": FaceHer(); break;
+                        case "look": Look(new Vector2(F(1), F(2))); break;
+                        default: log.LogInfo("[probe] command not known: " + w[0]); break;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogInfo("[probe] commands: " + e.Message);
+            }
+        }
+
+        float nextCommands;
+        DateTime commandsAt;
+        static readonly System.Reflection.FieldInfo LookValues = CharacterDataType.ClrType?.GetField("lookValues");
+
+        void SetHour(float h)
+        {
+            if (!PeakSky.Cycle)
+            {
+                log.LogInfo("[probe] hour: no day-night cycle here");
+                return;
+            }
+            Peak.Call<object>(SetTimeM, null, null, h);
+            log.LogInfo(string.Format(CultureInfo.InvariantCulture, "[probe] hour: set to {0:F2}", h));
+        }
+
+        /// <summary>Your scout looks at her chest (PEAK's look: yaw, then pitch up).</summary>
+        void FaceHer()
+        {
+            var c = CharacterType.Static<object>("localCharacter");
+            if (c == null || !astra.TryBone("chest", out var chest, out _))
+            {
+                log.LogInfo("[probe] face: no scout or no picture of her");
+                return;
+            }
+            var d = chest - Center.Get(c);
+            if (d.sqrMagnitude < 1e-4f) return;
+            Look(new Vector2(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, Mathf.Asin(Mathf.Clamp(d.y / d.magnitude, -1f, 1f)) * Mathf.Rad2Deg));
+        }
+
+        void Look(Vector2 yawPitch)
+        {
+            var data = Data.Get(CharacterType.Static<object>("localCharacter"));
+            if (data == null || LookValues == null)
+            {
+                log.LogInfo("[probe] look: no scout");
+                return;
+            }
+            LookValues.SetValue(data, new Vector2(yawPitch.x, Mathf.Clamp(yawPitch.y, -85f, 85f)));
+            log.LogInfo(string.Format(CultureInfo.InvariantCulture, "[probe] look: yaw {0:F0} pitch {1:F0}", yawPitch.x, yawPitch.y));
+        }
+
+        void NextHour()
+        {
+            if (!PeakSky.Cycle)
+            {
+                log.LogInfo("[probe] hour: no day-night cycle here (not on the mountain)");
+                return;
+            }
+            hour = (hour + 1) % Hours.Length;
+            Peak.Call<object>(SetTimeM, null, null, Hours[hour]);
+            log.LogInfo(string.Format(CultureInfo.InvariantCulture, "[probe] hour: set to {0:00}:00", Hours[hour]));
+        }
+
+        /// <summary>The sky PEAK lights its mountain with, as the colour it set and as the vector the shaders
+        /// read, and the scene's ambient: for the measurement of her ambient (<see cref="PeakSky"/>).</summary>
+        static string SkyLine()
+        {
+            var inst = DayNightType.Static<object>("instance");
+            float time = inst != null ? DayNightType.Member<float>("timeOfDay").Get(inst) : -1f;
+            string C(Color c) => string.Format(CultureInfo.InvariantCulture, "{0:F3}/{1:F3}/{2:F3}", c.r, c.g, c.b);
+            string V(string name) { var v = Shader.GetGlobalVector(name); return string.Format(CultureInfo.InvariantCulture, "{0:F3}/{1:F3}/{2:F3}", v.x, v.y, v.z); }
+            var dim = PeakSky.Dimming();
+            return string.Format(CultureInfo.InvariantCulture, "hour {0:F2}: top {1} (vector {2}), mid {3} (vector {4}), bottom {5} (vector {6}); against noon {7}; scene ambient {8} ({9})",
+                time, C(PeakSky.TopColour), V("SkyTopColor"), C(PeakSky.MidColour), V("SkyMidColor"), C(PeakSky.BottomColour), V("SkyBottomColor"),
+                dim is Vector3 d ? string.Format(CultureInfo.InvariantCulture, "{0:F3}/{1:F3}/{2:F3}", d.x, d.y, d.z) : "unread",
+                C(RenderSettings.ambientLight), RenderSettings.ambientMode);
         }
 
         /// <summary>
